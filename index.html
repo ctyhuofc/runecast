@@ -51,7 +51,7 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
   border: 1px solid #5b7089;
   border-radius: 4px;
 }
-.plain:hover { border-color: var(--linen); }
+@media (hover: hover) { .plain:hover { border-color: var(--linen); } } /* a phone would leave it stuck on after a tap */
 #mute { font-size: 0.9375rem; padding: 6px 12px; }
 :focus-visible { outline: 3px solid var(--linen); outline-offset: 3px; }
 
@@ -78,19 +78,20 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
   justify-content: center;
   height: 44px;
   margin-left: -1px;
+  font-size: min(1em, 5.4vw); /* keeps "Three runes" inside its third when a phone's text is set large */
   white-space: nowrap;
   background: var(--woad-deep);
   border: 1px solid #5b7089;
 }
 .segments div:first-child label { margin-left: 0; border-radius: 4px 0 0 4px; }
 .segments div:last-child label { border-radius: 0 4px 4px 0; }
-.segments input:hover + label { color: var(--linen); border-color: var(--linen); position: relative; }
+@media (hover: hover) { .segments input:hover + label { color: var(--linen); border-color: var(--linen); position: relative; } }
 .segments input:checked + label { position: relative; font-weight: 600; color: var(--woad-deep); background: var(--gold); border-color: var(--gold); }
 .segments input:focus-visible + label { position: relative; z-index: 1; outline: 3px solid var(--linen); outline-offset: 3px; }
 #way-line { min-height: 3em; margin-top: 8px; font-size: 0.9375rem; line-height: 1.5; } /* room for two lines, so the cloth stays put */
 
-.table { min-width: 0; }
-#cloth { position: relative; width: 100%; aspect-ratio: 1; margin: 0 auto; }
+.table { min-width: 0; display: flex; flex-direction: column; }
+#cloth { position: relative; flex: none; width: 100%; aspect-ratio: 1; margin: 0 auto; }
 #canvas {
   display: block;
   width: 100%;
@@ -103,6 +104,7 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
 }
 #pouch {
   position: absolute;
+  z-index: 1; /* stays on top of the lines that slide past it after "again" */
   left: 31.7%;
   top: 31.9%;
   width: 36.4%;
@@ -172,8 +174,12 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
 .about { max-width: 62ch; margin-top: 16px; padding-top: 16px; border-top: 1px solid #46596f; font-size: 0.9375rem; }
 .about h2 { font-size: 1.25rem; margin-bottom: 4px; }
 
-@media (max-width: 899px) and (max-height: 720px) { #cloth { max-width: 340px; } }
-@media (min-width: 900px) {
+@media (max-height: 720px) { #cloth { max-width: 340px; } }
+/* In one column the opening's "press and hold" line goes above the cloth, where the phone shows it without a scroll.
+   Not on the shortest screens: there it would push the pouch itself off the bottom. */
+@media (max-width: 899px) and (min-height: 640px) { .table.opening #status { order: -1; margin: 0 0 10px; } }
+/* Two columns need a window wide enough, and tall enough to show the cloth with the lines under it. */
+@media (min-width: 900px) and (min-height: 600px) {
   .page {
     grid-template-columns: minmax(0, 560px) minmax(0, 34rem);
     grid-template-rows: auto auto auto 1fr;
@@ -186,7 +192,7 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
   .about { align-self: start; }
   h1 { font-size: 2.8rem; }
 }
-@media (min-width: 900px) and (max-height: 720px) { #cloth { max-width: 420px; } }
+@media (min-width: 900px) and (min-height: 600px) and (max-height: 720px) { #cloth { max-width: 420px; } }
 @media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }
 
 /* The cover: one big button over everything until the player begins. That tap is also what lets a phone play sound. */
@@ -294,9 +300,9 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
     <p id="way-line"></p>
   </fieldset>
 
-  <div class="table" id="table">
+  <div class="table opening" id="table">
     <div id="cloth">
-      <canvas id="canvas" role="img" aria-label="A round white linen cloth on an oak table, stitched with three rings"></canvas>
+      <canvas id="canvas" role="img" aria-label="A round white linen cloth on an oak table, stitched with two rings that mark the heart, the weave and the rim"></canvas>
       <button type="button" id="pouch" aria-label="Pouch of runes. Hold to shake, let go to cast."></button>
     </div>
     <p id="status" role="status"></p>
@@ -497,7 +503,7 @@ const WAYS = {
     rule: "Pieces at the heart speak of the matter now, pieces in the weave of what is at work on it, and pieces at the rim of what is coming or leaving. A rune that lies upside down reads reversed; one that lies face down is not read.",
     again: "Cast again",
     pouch: "Pouch of runes. Hold to shake, let go to cast.",
-    cloth: "A round white linen cloth on an oak table, stitched with three rings",
+    cloth: "A round white linen cloth on an oak table, stitched with two rings that mark the heart, the weave and the rim",
     laid: "The cloth with nine runes where they fell. The reading describes the ones that landed face up."
   }
 };
@@ -735,6 +741,9 @@ function composeReading(cast, question) {
   const nearest = read[0], outermost = read[read.length - 1];
   const hasHeart = sections[0].entries.length > 0;
   if (hasHeart) together.push(`At the centre of this is ${nearest.theme}.`);
+  if (!hasHeart && !sections[2].entries.length) {
+    together.push("Every rune that showed its face lies in the weave, so this cast speaks only of what is at work on the matter.");
+  }
   if (sections[2].entries.length) {
     together.push(`On its way, or just leaving, is ${outermost.theme}.`);
   }
@@ -1171,7 +1180,7 @@ function draw(now) {
   ctx.setTransform(A, 0, 0, A, MIDDLE * A, MIDDLE * A);
   const t = Math.max(0, (now - began) / 1000);
 
-  if (state.way === "three" && mode !== "ready" && mode !== "shaking") drawSlotLabels(ctx);
+  if (state.way === "three" && (mode === "flying" || mode === "settled")) drawSlotLabels(ctx);
   if (mode === "ready") drawPouch(0, 0, 0, 0);
   if (mode === "shaking") {
     const hard = reduced.matches ? 0 : 0.5 + 0.5 * Math.min(1, t / 1.5);
@@ -1271,20 +1280,27 @@ function showWays(visible) {
   if ($("ways").hidden !== visible) return;
   const top = () => $("cloth").getBoundingClientRect().top, before = top();
   $("ways").hidden = !visible;
+  $("table").classList.toggle("opening", visible);
   const moved = before - top();
   if (!moved || reduced.matches || document.documentElement.classList.contains("covered")) return;
-  $("table").animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 250, easing: "ease-out" });
+  /* What is seen slides; the pouch's button is already in its new place, so a quick press where the pouch will be counts. */
+  const under = getComputedStyle($("status")).order === "0"; /* above the cloth, the line stays where it is */
+  for (const part of under ? [canvas, $("status"), $("rule")] : [canvas, $("rule")]) {
+    part.animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 250, easing: "ease-out" });
+  }
+  /* ...and comes into view as the cloth slides clear of it */
+  if (!under) $("status").animate([{ opacity: 0 }, { opacity: 0, offset: 0.6 }, { opacity: 1 }], { duration: 250 });
 }
 
 function throwRunes(power) {
   state = { way: state.way, seed: Math.floor(Math.random() * 4294967296), power, question: $("question").value.trim(), phase: "cast" };
   cast = dealt();
   soundsPlayed = 0;
-  $("status").textContent = "";
   if (reduced.matches) { settle(); strike({ loud: 0.7, pitch: 3, cloth: state.way !== "cast" }); return; }
   run("flying");
   $("pouch").hidden = true;
   showWays(false);
+  $("status").textContent = ""; /* after showWays has measured the cloth: in the opening this line sits above it */
 }
 
 function settle(restored) {
@@ -1317,6 +1333,7 @@ function castAgain() {
   $("reading").hidden = true;
   $("reading").classList.remove("arrive");
   window.scrollTo({ top: 0 });
+  $("status").textContent = WAYS[state.way].before;
   showWays(true);
   chosen = -1;
   if (reduced.matches) { makeReady(); draw(performance.now()); } else run("gathering");
@@ -1480,6 +1497,7 @@ $("question").addEventListener("input", e => { if (state.phase === "ready") stat
 $("question").addEventListener("keydown", e => { if (e.key === "Enter" && e.keyCode !== 229) e.target.blur(); });
 
 for (const choice of document.getElementsByName("way")) choice.addEventListener("change", () => {
+  if (mode === "gathering") makeReady(); /* don't lay the new cloth under the last throw's pieces */
   setWay(choice.value);
   try { localStorage.setItem("runecast-way", choice.value); } catch (e) { /* no storage here */ }
 });
