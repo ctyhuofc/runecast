@@ -97,6 +97,9 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
   height: 100%;
   border: 2px solid #0d1620;
   border-radius: 4px;
+  user-select: none; /* a long press on the cloth must not select the words under it */
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 #pouch {
   position: absolute;
@@ -1471,8 +1474,10 @@ canvas.addEventListener("click", e => {
 });
 
 $("question").addEventListener("input", e => { if (state.phase === "ready") state.question = e.target.value; });
-/* Return on a phone's keyboard puts the keyboard away, so the pouch under it can be reached. */
-$("question").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) e.target.blur(); });
+/* Return on a phone's keyboard puts the keyboard away, so the pouch under it can be reached.
+   An Android keyboard still has the last word underlined when its tick is pressed, so "composing" can't be the test;
+   229 is the key code a keyboard sends while it is really building a character, as for Japanese. */
+$("question").addEventListener("keydown", e => { if (e.key === "Enter" && e.keyCode !== 229) e.target.blur(); });
 
 for (const choice of document.getElementsByName("way")) choice.addEventListener("change", () => {
   setWay(choice.value);
