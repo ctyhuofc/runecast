@@ -491,11 +491,11 @@ const WAYS = {
     line: "Throw nine on the cloth and read the ones that land face up.",
     before: "Press and hold the pouch to shake it. Let go to cast.",
     after: "Here is how they fell. Tap a rune to find what it says.",
-    rule: "Pieces at the heart speak of the matter now, pieces in the weave of what is at work on it, and pieces at the rim of what is coming or leaving.",
+    rule: "Pieces at the heart speak of the matter now, pieces in the weave of what is at work on it, and pieces at the rim of what is coming or leaving. A rune that lies upside down reads reversed; one that lies face down is not read.",
     again: "Cast again",
     pouch: "Pouch of runes. Hold to shake, let go to cast.",
     cloth: "A round white linen cloth on an oak table, stitched with three rings",
-    laid: "The cloth with nine runes where they fell. The reading describes each one."
+    laid: "The cloth with nine runes where they fell. The reading describes the ones that landed face up."
   }
 };
 const knownWay = way => ["one", "three", "cast"].includes(way) ? way : null;
@@ -693,11 +693,11 @@ function simulateCast(seed, power) {
 const COUNT_WORDS = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 const RINGS = [
   { name: "The heart", gloss: "What the matter is, right now.",
-    empty: "Nothing fell at the heart. The matter has not settled into one thing yet, so take your lead from the weave." },
+    empty: "Nothing showed its face at the heart. The matter has not settled into one thing yet, so take your lead from the weave." },
   { name: "The weave", gloss: "What is at work on it.",
-    empty: "Nothing fell in the weave. Little is pulling on this from outside; what happens is largely yours to decide." },
+    empty: "Nothing showed its face in the weave. Little is pulling on this from outside; what happens is largely yours to decide." },
   { name: "The rim", gloss: "What is on its way, or only now leaving.",
-    empty: "Nothing fell at the rim. No change is on the road yet." }
+    empty: "Nothing showed its face at the rim. No change is on the road yet." }
 ];
 const FAMILIES = [
   "the first family of runes, which deals in everyday things: work, home, the body, what you own.",
@@ -725,13 +725,15 @@ function composeReading(cast, question) {
     const entries = read.filter(p => p.ring === i);
     return { name: ring.name, gloss: ring.gloss, entries, empty: entries.length ? "" : ring.empty };
   });
+  /* with the heart and the weave both bare, the heart can't send you to the weave */
+  if (sections[0].empty && sections[1].empty) sections[0].empty = sections[0].empty.replace("from the weave", "from the rim");
 
   const together = [];
   const nearest = read[0], outermost = read[read.length - 1];
   const hasHeart = sections[0].entries.length > 0;
   if (hasHeart) together.push(`At the centre of this is ${nearest.theme}.`);
   if (sections[2].entries.length) {
-    together.push(`${hasHeart ? "Coming toward it" : "On its way, or just leaving,"} is ${outermost.theme}.`);
+    together.push(`On its way, or just leaving, is ${outermost.theme}.`);
   }
 
   const pairs = [];
@@ -747,9 +749,9 @@ function composeReading(cast, question) {
   const turnable = read.filter(p => RUNES[p.rune].reversible);
   const turned = turnable.filter(p => p.reversed).length;
   if (turnable.length > 1 && turned === 0) {
-    together.push("None of the runes that could have landed upside down did, so read each one at its plain meaning.");
+    together.push("None of the runes that showed their faces lies reversed, so read each one at its plain meaning.");
   } else if (turned * 2 > read.length) {
-    together.push("Most of what fell lies reversed. This cast is about what is blocked, and blocked things are worth knowing about.");
+    together.push("Most of the runes that showed their faces lie reversed. This cast is about what is blocked, and blocked things are worth knowing about.");
   }
 
   const families = [1, 2, 3].map(f => read.filter(p => RUNES[p.rune].aett === f).length);
@@ -765,6 +767,7 @@ function composeReading(cast, question) {
   const shown = COUNT_WORDS[read.length], hidden = COUNT_WORDS[9 - read.length];
   const asked = (question || "").trim();
   return {
+    way: WAYS.cast.name,
     opening: asked ? `You asked: ${asked}` : "You cast without a question, so read this as a word on the day.",
     fall: `Nine pieces thrown. ${shown[0].toUpperCase() + shown.slice(1)} showed their faces and ${hidden} kept them hidden.`,
     sections, together: together.join(" "), counsel: nearest.counsel
@@ -796,7 +799,7 @@ function composeDrawReading(cast, question) {
   const turnable = read.filter(p => RUNES[p.rune].reversible), turned = turnable.filter(p => p.reversed).length;
   const together = [`Behind this is ${was.theme}. It rests now on ${is.theme}. It leans toward ${becoming.theme}.`];
   if (turnable.length > 1 && turned === 0) {
-    together.push("None of the runes that could have landed upside down did, so read each one at its plain meaning.");
+    together.push("None of the three lies reversed, so read each one at its plain meaning.");
   } else if (turned > 1) {
     together.push("Most of what you drew lies reversed. This reading is about what is blocked, and blocked things are worth knowing about.");
   }
@@ -976,7 +979,7 @@ function stitchedLine(g, words, x, y, px) {
    The middle one goes above its circle so the long third label has room. */
 function drawSlotLabels(g) {
   const { slots, size: grown } = WAYS.three, circle = PIECE_R * R * grown * 1.2;
-  const px = Math.max(11 * ART / size, R * 0.064) * 1.3;
+  const px = Math.min(Math.max(11 * ART / size, R * 0.064) * 1.3, R * 0.102); /* capped so "becoming" stays on the linen on a narrow phone */
   g.save();
   stitchedLine(g, "what was", slots[0] * R, circle + px * 1.3, px);
   stitchedLine(g, "what is", slots[1] * R, -(circle + px * 0.55), px);
@@ -1155,6 +1158,7 @@ let state = { way: "cast", seed: null, power: 0, question: "", phase: "ready" };
 let mode = "ready"; /* ready, shaking, flying, settled, gathering */
 let cast = null, reading = null, chosen = -1;
 let began = 0, soundsPlayed = 0, looping = false;
+let waiting = false; /* the pouch was pressed while the pieces were still being gathered: shake as soon as it is back */
 const DEFAULT_POWER = 0.45;
 
 function draw(now) {
@@ -1210,6 +1214,7 @@ function tick(now) {
     if (t >= cast.frames.length * STEP) settle();
   } else if (mode === "gathering" && t >= 0.45) {
     makeReady();
+    if (waiting) { waiting = false; startShake(); }
   }
   draw(now);
   looping = mode === "shaking" || mode === "flying" || mode === "gathering";
@@ -1228,6 +1233,7 @@ function startShake() {
 }
 
 function stopShake() {
+  waiting = false;
   stopRattle();
   if (mode === "shaking") { mode = "ready"; draw(performance.now()); }
 }
@@ -1425,9 +1431,14 @@ const pouch = $("pouch");
 pouch.addEventListener("pointerdown", e => {
   if (e.button !== 0) return;
   try { pouch.setPointerCapture(e.pointerId); } catch (err) { /* still works without */ }
+  waiting = mode === "gathering";
+  $("question").blur(); /* puts a phone's keyboard away, now that the lift no longer sends a click to do it */
   startShake();
 });
-pouch.addEventListener("pointerup", () => { wakeSound(); release(); });
+pouch.addEventListener("pointerup", () => { waiting = false; wakeSound(); release(); });
+/* The lift has done its work. Without this the browser's follow-up click throws a second time from a press that
+   never shook, or lands on whatever has taken the pouch's place. */
+pouch.addEventListener("touchend", e => e.preventDefault());
 pouch.addEventListener("pointercancel", stopShake);
 pouch.addEventListener("blur", stopShake);
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopShake(); });
@@ -1435,11 +1446,12 @@ pouch.addEventListener("contextmenu", e => e.preventDefault());
 pouch.addEventListener("keydown", e => {
   if (e.key !== " " && e.key !== "Enter") return;
   e.preventDefault();
-  if (!e.repeat) startShake();
+  if (!e.repeat) { waiting = mode === "gathering"; startShake(); }
 });
 pouch.addEventListener("keyup", e => {
   if (e.key !== " " && e.key !== "Enter") return;
   e.preventDefault();
+  waiting = false;
   release();
 });
 /* Screen readers send a bare click with no press before it. */
