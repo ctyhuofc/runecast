@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Runecast</title>
-<meta name="claude:search" content="Runecast is a small game of rune casting. You hold a question in mind, shake a pouch and throw nine glass runes onto a linen cloth, then get a written reading of how they fell, by ring, by which way up they landed and by which pieces touched. It looks like glossy blue glass rounds painted with gold runes, on a pixel-art white linen cloth with a tasselled fringe, laid on a dark oak table. Also known as a rune reading, a rune cast or an Elder Futhark divination game.">
+<meta name="claude:search" content="Runecast is a small game of rune casting. You hold a question in mind, choose one of three ways to read (one rune, three runes, or a cast of nine), shake a pouch and get a written reading of the runes that come out. It looks like glossy blue glass rounds painted with gold runes, on a pixel-art white linen cloth with a tasselled fringe, laid on a dark oak table. Also known as a rune reading, a rune cast or an Elder Futhark divination game.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+DW+Pica:ital@0;1&amp;family=Spectral:ital,wght@0,400;0,600;1,400&amp;display=swap">
 <style>
@@ -66,6 +66,28 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
   border: 1px solid #5b7089;
   border-radius: 4px;
 }
+
+.ways { min-width: 0; margin: 0; padding: 0; border: 0; }
+.ways legend { margin-bottom: 6px; padding: 0; }
+.segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.segments div { position: relative; }
+.segments input { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.segments label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  margin-left: -1px;
+  white-space: nowrap;
+  background: var(--woad-deep);
+  border: 1px solid #5b7089;
+}
+.segments div:first-child label { margin-left: 0; border-radius: 4px 0 0 4px; }
+.segments div:last-child label { border-radius: 0 4px 4px 0; }
+.segments input:hover + label { color: var(--linen); border-color: var(--linen); position: relative; }
+.segments input:checked + label { position: relative; font-weight: 600; color: var(--woad-deep); background: var(--gold); border-color: var(--gold); }
+.segments input:focus-visible + label { position: relative; z-index: 1; outline: 3px solid var(--linen); outline-offset: 3px; }
+#way-line { min-height: 3em; margin-top: 8px; font-size: 0.9375rem; line-height: 1.5; } /* room for two lines, so the cloth stays put */
 
 .table { min-width: 0; }
 #cloth { position: relative; width: 100%; aspect-ratio: 1; margin: 0 auto; }
@@ -156,7 +178,8 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
     padding: 32px 32px 64px;
   }
   .table { grid-column: 1; grid-row: 1 / span 4; align-self: start; position: sticky; top: 24px; }
-  header, .ask, #reading, .about { grid-column: 2; }
+  header, .ask, .ways, #reading, .about { grid-column: 2; }
+  #way-line { min-height: 0; }
   .about { align-self: start; }
   h1 { font-size: 2.8rem; }
 }
@@ -258,20 +281,30 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
     <input type="text" id="question" maxlength="140" autocomplete="off">
   </div>
 
-  <div class="table">
+  <fieldset class="ways" id="ways" aria-describedby="way-line">
+    <legend>How would you like to read them?</legend>
+    <div class="segments">
+      <div><input type="radio" name="way" id="way-one" value="one"><label for="way-one">One rune</label></div>
+      <div><input type="radio" name="way" id="way-three" value="three"><label for="way-three">Three runes</label></div>
+      <div><input type="radio" name="way" id="way-cast" value="cast" checked><label for="way-cast">The cast</label></div>
+    </div>
+    <p id="way-line"></p>
+  </fieldset>
+
+  <div class="table" id="table">
     <div id="cloth">
       <canvas id="canvas" role="img" aria-label="A round white linen cloth on an oak table, stitched with three rings"></canvas>
       <button type="button" id="pouch" aria-label="Pouch of runes. Hold to shake, let go to cast."></button>
     </div>
     <p id="status" role="status"></p>
-    <p class="rule">Pieces at the heart speak of the matter now, pieces in the weave of what is at work on it, and pieces at the rim of what is coming or leaving.</p>
+    <p class="rule" id="rule"></p>
   </div>
 
   <section id="reading" aria-labelledby="reading-title" hidden></section>
 
   <footer class="about">
     <h2>About the runes</h2>
-    <p>The oldest description of casting lots like this comes from Tacitus, around AD 98, who says the Germanic peoples cut a branch from a fruit tree into slips, marked them, and threw them onto a white cloth. The pieces here are glass, and the 24 runes painted on them are the Elder Futhark, the oldest runic alphabet. Reading reversed runes and reading by rings are modern habits. This is a game, so take the reading as something to think with and nothing more.</p>
+    <p>The oldest description of casting lots like this comes from Tacitus, around AD 98, who says the Germanic peoples cut a branch from a fruit tree into slips, marked them, and threw them onto a white cloth. His Latin is usually read as saying that three slips are then picked up one at a time, which is where the three-rune draw comes from; reading them as past, present and future is a modern habit. The pieces here are glass, and the 24 runes painted on them are the Elder Futhark, the oldest runic alphabet. Reading reversed runes and reading by rings are just as recent. This is a game, so take the reading as something to think with and nothing more.</p>
   </footer>
 </main>
 
@@ -428,6 +461,45 @@ const WEAVE_R = 0.70;
 const REST_R = 1 - PIECE_R - 0.012;
 const STEP = 1 / 120;
 
+/* The three ways to read, and every word on the page that changes with them.
+   size is how big the pieces are drawn, against the cast's. */
+const WAYS = {
+  one: {
+    name: "One rune", size: 2.4, slots: [0],
+    line: "Draw a single rune for a word on the day.",
+    before: "Press and hold the pouch to shake it. Let go to draw.",
+    after: "Here is your rune. Tap it to find what it says.",
+    rule: "One rune, drawn from the pouch. If it lies upside down, it reads reversed.",
+    again: "Draw again",
+    pouch: "Pouch of runes. Hold to shake, let go to draw.",
+    cloth: "A round white linen cloth on an oak table, stitched with one small circle at the centre",
+    laid: "The cloth with one rune at the centre. The reading describes it."
+  },
+  three: {
+    name: "Three runes", size: 1.6, slots: [-0.6, 0, 0.6],
+    line: "Draw three and lay them in a row: what was, what is, what is becoming.",
+    before: "Press and hold the pouch to shake it. Let go to draw.",
+    after: "Here are your three. Tap a rune to find what it says.",
+    rule: "Three runes, laid left to right: what was, what is, what is becoming. One that lies upside down reads reversed.",
+    again: "Draw again",
+    pouch: "Pouch of runes. Hold to shake, let go to draw.",
+    cloth: "A round white linen cloth on an oak table, stitched with three small circles in a row",
+    laid: "The cloth with three runes in a row. The reading describes each one."
+  },
+  cast: {
+    name: "The cast", size: 1,
+    line: "Throw nine on the cloth and read the ones that land face up.",
+    before: "Press and hold the pouch to shake it. Let go to cast.",
+    after: "Here is how they fell. Tap a rune to find what it says.",
+    rule: "Pieces at the heart speak of the matter now, pieces in the weave of what is at work on it, and pieces at the rim of what is coming or leaving.",
+    again: "Cast again",
+    pouch: "Pouch of runes. Hold to shake, let go to cast.",
+    cloth: "A round white linen cloth on an oak table, stitched with three rings",
+    laid: "The cloth with nine runes where they fell. The reading describes each one."
+  }
+};
+const knownWay = way => ["one", "three", "cast"].includes(way) ? way : null;
+
 function mulberry32(a) {
   return function () {
     a = (a + 0x6D2B79F5) | 0;
@@ -437,15 +509,55 @@ function mulberry32(a) {
   };
 }
 
-/* The whole throw, worked out in advance. Same seed and power, same fall.
-   Returns the settled pieces, every frame of the flight, and the moments that make a sound. */
-function simulateCast(seed, power) {
-  const rand = mulberry32(seed >>> 0);
+function shuffledDeck(rand) {
   const deck = RUNES.map((_, i) => i);
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
+  return deck;
+}
+
+/* One or three runes carried from the pouch to their places, one after another. Same seed, same draw.
+   Gives back the same things as simulateCast. */
+function simulateDraw(seed, way) {
+  const rand = mulberry32(seed >>> 0), deck = shuffledDeck(rand);
+  const { size, slots } = WAYS[way];
+  const flight = 0.85, rest = 0.4;
+  const bodies = slots.map((x, i) => ({
+    rune: deck[i], x, out: 0.22 + i * 0.45,
+    angle: (rand() < 0.5 ? Math.PI : 0) + (rand() * 2 - 1) * Math.PI / 15, /* within 12 degrees of true */
+    spin: (rand() < 0.5 ? -1 : 1) * (2 + rand() * 2),
+    axis: rand() * Math.PI
+  }));
+  const turns = 4 * Math.PI, end = bodies[bodies.length - 1].out + flight + rest;
+  const frames = [];
+  for (let k = 0, last = Math.ceil(end / STEP); k <= last; k++) {
+    frames.push(bodies.map(b => {
+      const age = k === last ? Infinity : k * STEP - b.out;
+      const u = Math.min(1, Math.max(0, age / flight)), e = u * u * (3 - 2 * u), after = age - flight;
+      return {
+        x: -0.9 + (b.x + 0.9) * e, y: 0.78 * (1 - e), z: 1.4 * u * (1 - u),
+        angle: b.angle - b.spin * (1 - e), axis: b.axis,
+        tilt: turns * u + (after > 0 && k < last ? 0.32 * Math.exp(-9 * after) * Math.sin(30 * after) : 0),
+        size: 1 + (size - 1) * e, out: age >= 0
+      };
+    }));
+  }
+  return {
+    seed, way, frames,
+    sounds: bodies.map(b => ({ t: b.out + flight, loud: 0.9, pitch: b.rune, cloth: true })),
+    pieces: bodies.map(b => ({
+      rune: b.rune, x: b.x, y: 0, angle: b.angle, up: true,
+      reversed: RUNES[b.rune].reversible && Math.cos(b.angle) < 0
+    }))
+  };
+}
+
+/* The whole throw, worked out in advance. Same seed and power, same fall.
+   Returns the settled pieces, every frame of the flight, and the moments that make a sound. */
+function simulateCast(seed, power) {
+  const rand = mulberry32(seed >>> 0), deck = shuffledDeck(rand);
   const faces = Array.from({ length: 9 }, () => rand() < 0.55);
   let count = faces.filter(Boolean).length;
   while (count < 3 || count > 6) {
@@ -659,8 +771,53 @@ function composeReading(cast, question) {
   };
 }
 
+/* The reading for one rune or three, in the same shape as composeReading's. */
+function composeDrawReading(cast, question) {
+  const read = cast.pieces.map((p, piece) => {
+    const rune = RUNES[p.rune];
+    return {
+      piece, rune: p.rune, name: rune.name, literal: rune.literal, reversed: p.reversed,
+      text: p.reversed ? rune.rev : rune.up,
+      theme: p.reversed ? rune.themeRev : rune.theme,
+      counsel: p.reversed ? rune.counselRev : rune.counsel
+    };
+  });
+  const asked = (question || "").trim(), way = WAYS[cast.way].name;
+
+  if (cast.way === "one") return {
+    way,
+    opening: asked ? `You asked: ${asked}` : "You drew without a question, so read this as a word on the day.",
+    fall: "One rune drawn.",
+    sections: [{ name: "Your rune", gloss: asked ? "A word on what you asked." : "A word on the day.", entries: read, empty: "" }],
+    together: "", counsel: read[0].counsel
+  };
+
+  const [was, is, becoming] = read;
+  const turnable = read.filter(p => RUNES[p.rune].reversible), turned = turnable.filter(p => p.reversed).length;
+  const together = [`Behind this is ${was.theme}. It rests now on ${is.theme}. It leans toward ${becoming.theme}.`];
+  if (turnable.length > 1 && turned === 0) {
+    together.push("None of the runes that could have landed upside down did, so read each one at its plain meaning.");
+  } else if (turned > 1) {
+    together.push("Most of what you drew lies reversed. This reading is about what is blocked, and blocked things are worth knowing about.");
+  }
+  const family = RUNES[was.rune].aett;
+  if (read.every(p => RUNES[p.rune].aett === family)) together.push(`All of these belong to ${FAMILIES[family - 1]}`);
+
+  return {
+    way,
+    opening: asked ? `You asked: ${asked}` : "You drew without a question, so read this as a word on where you stand.",
+    fall: "Three runes drawn and laid in a row.",
+    sections: [
+      { name: "What was", gloss: "What brought you here.", entries: [was], empty: "" },
+      { name: "What is", gloss: "Where you stand now.", entries: [is], empty: "" },
+      { name: "What is becoming", gloss: "Where this leans if nothing changes.", entries: [becoming], empty: "" }
+    ],
+    together: together.join(" "), counsel: is.counsel
+  };
+}
+
 function readingAsText(reading) {
-  const out = ["Runecast", "", reading.opening, reading.fall];
+  const out = ["Runecast", ...(reading.way ? [reading.way] : []), "", reading.opening, reading.fall];
   for (const s of reading.sections) {
     out.push("", s.name.toUpperCase(), s.gloss);
     if (s.empty) out.push("", s.empty);
@@ -760,7 +917,7 @@ function drawPaint(g, rune, height, seed) {
 
 function sprite(key, draw) {
   if (!sprites[key]) {
-    const r = PIECE_R * R * A * 1.3;
+    const r = PIECE_R * R * A * 1.3 * WAYS[state.way].size;
     const c = layer(r * 2.04), g = c.getContext("2d");
     g.translate(c.width / 2, c.height / 2);
     draw(g, r);
@@ -782,13 +939,13 @@ function shadowSprite() {
   return sprites.shadow;
 }
 
-/* An embroidered ring: square stitches two art pixels wide, four on and two off. */
-function stitchedRing(g, radius) {
+/* An embroidered ring: square stitches two art pixels wide, four on and two off. x moves it off the middle. */
+function stitchedRing(g, radius, x = 0) {
   const n = Math.round(Math.PI * radius / 6) * 6;
   for (let i = 0; i < n; i++) {
     if (i % 6 >= 4) continue;
     const a = i / n * 2 * Math.PI;
-    g.fillRect(Math.round(MIDDLE + Math.cos(a) * radius) - 1, Math.round(MIDDLE + Math.sin(a) * radius) - 1, 2, 2);
+    g.fillRect(Math.round(MIDDLE + x + Math.cos(a) * radius) - 1, Math.round(MIDDLE + Math.sin(a) * radius) - 1, 2, 2);
   }
 }
 
@@ -807,11 +964,33 @@ function stitchedWords(g, words, radius, px) {
   });
 }
 
+function stitchedLine(g, words, x, y, px) {
+  g.font = `${px}px "IM Fell DW Pica", Georgia, serif`;
+  g.textAlign = "left"; g.textBaseline = "alphabetic"; g.fillStyle = COLOURS.thread;
+  const gap = px * 0.09, letters = [...words];
+  x -= (letters.reduce((s, ch) => s + g.measureText(ch).width + gap, 0) - gap) / 2;
+  for (const ch of letters) { g.fillText(ch, x, y); x += g.measureText(ch).width + gap; }
+}
+
+/* The three-rune labels are drawn once the pouch has left the cloth, so it never sits on top of them.
+   The middle one goes above its circle so the long third label has room. */
+function drawSlotLabels(g) {
+  const { slots, size: grown } = WAYS.three, circle = PIECE_R * R * grown * 1.2;
+  const px = Math.max(11 * ART / size, R * 0.064) * 1.3;
+  g.save();
+  stitchedLine(g, "what was", slots[0] * R, circle + px * 1.3, px);
+  stitchedLine(g, "what is", slots[1] * R, -(circle + px * 0.55), px);
+  stitchedLine(g, "what is", slots[2] * R, circle + px * 1.3, px);       /* two lines, so the long label stays on the linen */
+  stitchedLine(g, "becoming", slots[2] * R, circle + px * 2.4, px);
+  g.restore();
+}
+
 function buildCloth() {
+  const { slots, size: grown } = WAYS[state.way], circle = PIECE_R * R * grown * 1.2;
   const rings = layer(ART), stitch = rings.getContext("2d");
   stitch.fillStyle = COLOURS.thread;
-  stitchedRing(stitch, HEART_R * R);
-  stitchedRing(stitch, WEAVE_R * R);
+  if (slots) slots.forEach(x => stitchedRing(stitch, circle, x * R));
+  else { stitchedRing(stitch, HEART_R * R); stitchedRing(stitch, WEAVE_R * R); }
 
   const c = layer(canvas.width), g = c.getContext("2d");
   g.imageSmoothingEnabled = false;
@@ -820,6 +999,7 @@ function buildCloth() {
   g.drawImage(rings, 0, 0, ART, ART);
   g.translate(MIDDLE, MIDDLE);
   const px = Math.max(11 * ART / size, R * 0.064); /* never under 11 pixels on the screen */
+  if (slots) return c;
   stitchedWords(g, "heart \u00b7 now", HEART_R * R - px * 1.25, px);
   stitchedWords(g, "weave \u00b7 what is at work", WEAVE_R * R - px * 1.25, px);
   stitchedWords(g, "rim \u00b7 what is coming or leaving", R - px * 1.35, px);
@@ -827,7 +1007,7 @@ function buildCloth() {
 }
 
 function drawPiece(runeIndex, p, grow) {
-  const lift = p.z || 0, r = PIECE_R * R * (1 + lift * 0.4) * (grow || 1);
+  const lift = p.z || 0, r = PIECE_R * R * (1 + lift * 0.4) * (p.size || 1) * (grow || 1);
   const flat = Math.cos(p.tilt), across = Math.max(0.05, Math.abs(flat));
 
   ctx.save();
@@ -971,7 +1151,7 @@ function clink(loud, pitch, cloth) {
 
 /* ---- The game ---- */
 
-let state = { seed: null, power: 0, question: "", phase: "ready" };
+let state = { way: "cast", seed: null, power: 0, question: "", phase: "ready" };
 let mode = "ready"; /* ready, shaking, flying, settled, gathering */
 let cast = null, reading = null, chosen = -1;
 let began = 0, soundsPlayed = 0, looping = false;
@@ -984,6 +1164,7 @@ function draw(now) {
   ctx.setTransform(A, 0, 0, A, MIDDLE * A, MIDDLE * A);
   const t = Math.max(0, (now - began) / 1000);
 
+  if (state.way === "three" && mode !== "ready" && mode !== "shaking") drawSlotLabels(ctx);
   if (mode === "ready") drawPouch(0, 0, 0, 0);
   if (mode === "shaking") {
     const hard = reduced.matches ? 0 : 0.5 + 0.5 * Math.min(1, t / 1.5);
@@ -1003,7 +1184,7 @@ function draw(now) {
     if (chosen >= 0) {
       const p = cast.pieces[chosen];
       const px = ART / size; /* one pixel on the screen */
-      ctx.beginPath(); ctx.arc(p.x * R, p.y * R, PIECE_R * R + 3 * px, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(p.x * R, p.y * R, PIECE_R * R * WAYS[state.way].size + 3 * px, 0, Math.PI * 2);
       ctx.lineWidth = 4.5 * px; ctx.strokeStyle = "#5d4312"; ctx.stroke();
       ctx.lineWidth = 2.75 * px; ctx.strokeStyle = COLOURS.gold; ctx.stroke();
     }
@@ -1058,23 +1239,53 @@ function release() {
   throwRunes(held < 0.2 ? DEFAULT_POWER : Math.min(1, (held - 0.2) / 1.3));
 }
 
+function dealt() {
+  return state.way === "cast" ? simulateCast(state.seed, state.power) : simulateDraw(state.seed, state.way);
+}
+
+function setWay(way) {
+  state.way = way;
+  const words = WAYS[way];
+  $("way-" + way).checked = true;
+  $("way-line").textContent = words.line;
+  $("rule").textContent = words.rule;
+  $("pouch").setAttribute("aria-label", words.pouch);
+  if (state.phase === "ready") {
+    $("status").textContent = words.before;
+    canvas.setAttribute("aria-label", words.cloth);
+  }
+  if (clothLayer) { sprites = {}; clothLayer = buildCloth(); draw(performance.now()); }
+}
+
+/* The chooser belongs to the opening only. On a phone it sits above the cloth, so the cloth slides to its new place. */
+function showWays(visible) {
+  if ($("ways").hidden !== visible) return;
+  const top = () => $("cloth").getBoundingClientRect().top, before = top();
+  $("ways").hidden = !visible;
+  const moved = before - top();
+  if (!moved || reduced.matches || document.documentElement.classList.contains("covered")) return;
+  $("table").animate([{ transform: `translateY(${moved}px)` }, { transform: "none" }], { duration: 250, easing: "ease-out" });
+}
+
 function throwRunes(power) {
-  state = { seed: Math.floor(Math.random() * 4294967296), power, question: $("question").value.trim(), phase: "cast" };
-  cast = simulateCast(state.seed, state.power);
+  state = { way: state.way, seed: Math.floor(Math.random() * 4294967296), power, question: $("question").value.trim(), phase: "cast" };
+  cast = dealt();
   soundsPlayed = 0;
   $("status").textContent = "";
-  if (reduced.matches) { settle(); strike({ loud: 0.7, pitch: 3, cloth: false }); return; }
+  if (reduced.matches) { settle(); strike({ loud: 0.7, pitch: 3, cloth: state.way !== "cast" }); return; }
   run("flying");
   $("pouch").hidden = true;
+  showWays(false);
 }
 
 function settle(restored) {
   mode = "settled"; chosen = -1;
-  reading = composeReading(cast, state.question);
+  reading = (state.way === "cast" ? composeReading : composeDrawReading)(cast, state.question);
   $("pouch").hidden = true;
+  showWays(false);
   canvas.style.cursor = "pointer";
-  canvas.setAttribute("aria-label", "The cloth with nine runes where they fell. The reading describes each one.");
-  $("status").textContent = "Here is how they fell. Tap a rune to find what it says.";
+  canvas.setAttribute("aria-label", WAYS[state.way].laid);
+  $("status").textContent = WAYS[state.way].after;
   showReading();
   if (!restored) {
     $("reading").classList.add("arrive");
@@ -1086,17 +1297,18 @@ function settle(restored) {
 function makeReady() {
   mode = "ready"; cast = null; reading = null; chosen = -1;
   canvas.style.cursor = "";
-  canvas.setAttribute("aria-label", "A round white linen cloth on an oak table, stitched with three rings");
-  $("status").textContent = "Press and hold the pouch to shake it. Let go to cast.";
+  canvas.setAttribute("aria-label", WAYS[state.way].cloth);
+  $("status").textContent = WAYS[state.way].before;
   $("pouch").hidden = false;
 }
 
 function castAgain() {
   if (mode !== "settled") return;
-  state = { seed: null, power: 0, question: $("question").value, phase: "ready" };
+  state = { way: state.way, seed: null, power: 0, question: $("question").value, phase: "ready" };
   $("reading").hidden = true;
   $("reading").classList.remove("arrive");
   window.scrollTo({ top: 0 });
+  showWays(true);
   chosen = -1;
   if (reduced.matches) { makeReady(); draw(performance.now()); } else run("gathering");
   $("pouch").hidden = false;
@@ -1173,7 +1385,7 @@ function showReading() {
   const last = el("section", "counsel");
   last.append(el("h3", "", "Counsel"), el("p", "", reading.counsel));
   const actions = el("div", "actions");
-  const again = el("button", "plain", "Cast again"), copy = el("button", "plain", "Copy the reading");
+  const again = el("button", "plain", WAYS[state.way].again), copy = el("button", "plain", "Copy the reading");
   again.type = copy.type = "button";
   again.addEventListener("click", castAgain);
   copy.addEventListener("click", copyReading);
@@ -1240,13 +1452,18 @@ canvas.addEventListener("click", e => {
   const box = canvas.getBoundingClientRect();
   const art = ART / size;
   const x = ((e.clientX - box.left - canvas.clientLeft) * art - MIDDLE) / R, y = ((e.clientY - box.top - canvas.clientTop) * art - MIDDLE) / R;
-  const hit = cast.pieces.findIndex(p => p.up && Math.hypot(p.x - x, p.y - y) <= PIECE_R * 1.05);
+  const hit = cast.pieces.findIndex(p => p.up && Math.hypot(p.x - x, p.y - y) <= PIECE_R * WAYS[state.way].size * 1.05);
   if (hit < 0) return;
   choose(hit);
   $("entry-" + hit).scrollIntoView({ block: "center", behavior: reduced.matches ? "auto" : "smooth" });
 });
 
 $("question").addEventListener("input", e => { if (state.phase === "ready") state.question = e.target.value; });
+
+for (const choice of document.getElementsByName("way")) choice.addEventListener("change", () => {
+  setWay(choice.value);
+  try { localStorage.setItem("runecast-way", choice.value); } catch (e) { /* no storage here */ }
+});
 
 function labelMute() { $("mute").textContent = muted ? "Sound off" : "Sound on"; }
 $("mute").addEventListener("click", () => {
@@ -1311,16 +1528,20 @@ function start(data) {
   const asked = url.get("seed");
   labelMute();
   if (typeof data.question === "string") { $("question").value = data.question; state.question = data.question; }
+  let saved = null;
+  try { saved = localStorage.getItem("runecast-way"); } catch (e) { /* no storage here */ }
+  setWay(knownWay(data.way) || knownWay(saved) || "cast");
   makeReady();
   fit();
   if (data.phase === "cast" && Number.isFinite(data.seed)) {
-    state = { seed: data.seed, power: Number(data.power) || 0, question: state.question, phase: "cast" };
+    state = { way: knownWay(data.way) || "cast", seed: data.seed, power: Number(data.power) || 0, question: state.question, phase: "cast" };
   } else if (asked && Number.isFinite(Number(asked)) && data.phase !== "ready") {
     const power = url.has("power") ? Math.min(1, Math.max(0, Number(url.get("power")) || 0)) : DEFAULT_POWER;
-    state = { seed: Number(asked), power, question: state.question, phase: "cast" };
+    state = { way: knownWay(url.get("way")) || "cast", seed: Number(asked), power, question: state.question, phase: "cast" };
   }
   if (state.phase === "cast") {
-    cast = simulateCast(state.seed, state.power);
+    setWay(state.way);
+    cast = dealt();
     settle(true);
     cover.remove();
     openGame();
