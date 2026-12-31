@@ -278,7 +278,7 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
 
   <div class="ask">
     <label for="question">Hold a question in mind. Write it down if you like.</label>
-    <input type="text" id="question" maxlength="140" autocomplete="off">
+    <input type="text" id="question" maxlength="140" autocomplete="off" enterkeyhint="done">
   </div>
 
   <fieldset class="ways" id="ways" aria-describedby="way-line">
@@ -1471,6 +1471,8 @@ canvas.addEventListener("click", e => {
 });
 
 $("question").addEventListener("input", e => { if (state.phase === "ready") state.question = e.target.value; });
+/* Return on a phone's keyboard puts the keyboard away, so the pouch under it can be reached. */
+$("question").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) e.target.blur(); });
 
 for (const choice of document.getElementsByName("way")) choice.addEventListener("change", () => {
   setWay(choice.value);
