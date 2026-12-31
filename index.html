@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="covered">
 <head>
 <meta charset="utf-8">
 <title>Runecast</title>
@@ -162,10 +162,92 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
 }
 @media (min-width: 900px) and (max-height: 720px) { #cloth { max-width: 420px; } }
 @media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }
+
+/* The cover: one big button over everything until the player begins. That tap is also what lets a phone play sound. */
+.covered { overflow: hidden; }
+#enter {
+  --art: 2px; /* one pixel of the pouch picture, which is 128 across */
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 16px 24px;
+  overflow: hidden;
+  text-align: center;
+  background: var(--woad);
+  border: 0;
+  border-radius: 0;
+  transition: opacity 0.3s ease-out;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#enter.leaving { opacity: 0; }
+#enter:focus-visible { outline: none; }
+#enter:focus-visible .go { outline: 3px solid var(--linen); outline-offset: 4px; }
+.cover-title { font: 400 4.5rem/1 var(--font-display); color: var(--linen); }
+.cover-line { max-width: 19rem; margin-top: 12px; font-size: 1.125rem; line-height: 1.45; text-wrap: balance; }
+.cover-pouch { position: relative; flex: none; width: calc(128 * var(--art)); height: calc(128 * var(--art)); margin: 20px 0 24px; }
+.cover-pouch::before {
+  content: "";
+  position: absolute;
+  left: calc(15 * var(--art));
+  top: calc(86 * var(--art));
+  width: calc(104 * var(--art));
+  height: calc(30 * var(--art));
+  background: radial-gradient(closest-side, var(--woad-deep) 55%, transparent);
+}
+.cover-pouch img { position: relative; display: block; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; }
+.go {
+  padding: 13px 40px 15px;
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--woad-deep);
+  background: var(--gold);
+  border-radius: 4px;
+}
+#enter:active .go { transform: translateY(2px); }
+#sound-note { margin-top: 14px; font-size: 1rem; font-style: italic; }
+@media (min-width: 900px) and (min-height: 760px) {
+  #enter { --art: 3px; }
+  .cover-title { font-size: 6rem; }
+  .cover-line { max-width: none; font-size: 1.25rem; }
+}
+@media (max-height: 599px) {
+  #enter { --art: 1.5px; }
+  .cover-title { font-size: 3.5rem; }
+  .cover-pouch { margin: 12px 0 14px; }
+}
+@media (max-height: 459px) {
+  #enter { --art: 1px; padding-block: 8px; }
+  .cover-title { font-size: 2.6rem; }
+  .cover-line { max-width: none; margin-top: 4px; }
+  .cover-pouch { margin: 2px 0 6px; }
+  .go { padding-block: 8px 10px; }
+  #sound-note { margin-top: 6px; }
+}
+@media (prefers-reduced-motion: reduce) { #enter { transition: none; } }
 </style>
 </head>
 <body>
-<main class="page">
+<button type="button" id="enter" aria-label="Runecast. Tap to begin. Sound comes on when you begin.">
+  <span class="cover-title">Runecast</span>
+  <span class="cover-line">Hold a question in mind, shake the pouch, and read what falls.</span>
+  <span class="cover-pouch"><img src="assets/pouch.png" width="128" height="128" alt="" draggable="false"></span>
+  <span class="go">Tap to begin</span>
+  <span id="sound-note">Sound comes on when you begin.</span>
+</button>
+
+<main class="page" inert>
   <header>
     <h1>Runecast</h1>
     <button type="button" id="mute" class="plain">Sound on</button>
@@ -1175,6 +1257,40 @@ $("mute").addEventListener("click", () => {
   try { localStorage.setItem("runecast-muted", muted ? "1" : "0"); } catch (e) { /* no storage here */ }
 });
 
+/* ---- The cover ---- */
+
+const cover = $("enter");
+
+function openGame() {
+  document.querySelector(".page").inert = false;
+  document.documentElement.classList.remove("covered");
+}
+
+/* One soft clink to show that sound is on, unless it would come too late to belong to the tap. */
+function greet() {
+  const tapped = performance.now();
+  const look = () => {
+    if (muted || !audio || performance.now() - tapped > 1500) return;
+    if (samples === null || audio.state !== "running") { setTimeout(look, 40); return; }
+    try {
+      if (samples) playSample("clink" + (1 + Math.floor(Math.random() * 4)), 0.5);
+      else clink(0.5, 3, false);
+    } catch (e) { /* a missed clink is no loss */ }
+  };
+  look();
+}
+
+/* A tap, a click, Enter and Space all arrive here as a click. While it fades, the cover still catches a double tap. */
+cover.addEventListener("click", () => {
+  wakeSound();
+  openGame();
+  window.scrollTo(0, 0);
+  if (reduced.matches) cover.remove();
+  else { cover.classList.add("leaving"); setTimeout(() => cover.remove(), 300); }
+  greet();
+}, { once: true });
+cover.addEventListener("contextmenu", e => e.preventDefault());
+
 function fit() {
   const width = canvas.clientWidth;
   if (!width || !picturesHere) return;
@@ -1206,6 +1322,14 @@ function start(data) {
   if (state.phase === "cast") {
     cast = simulateCast(state.seed, state.power);
     settle(true);
+    cover.remove();
+    openGame();
+  } else if (cover.isConnected) {
+    if (muted) {
+      $("sound-note").textContent = "Sound is off. You can turn it on inside.";
+      cover.setAttribute("aria-label", "Runecast. Tap to begin. Sound is off. You can turn it on inside.");
+    }
+    cover.focus({ preventScroll: true });
   }
   new ResizeObserver(() => { if (canvas.clientWidth !== size) fit(); }).observe($("cloth"));
   if (document.fonts) document.fonts.load('16px "IM Fell DW Pica"').then(fit).catch(() => {});
