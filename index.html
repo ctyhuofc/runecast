@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Runecast</title>
+<meta name="claude:search" content="Runecast is a small game of rune casting. You hold a question in mind, shake a pouch and throw nine glass runes onto a linen cloth, then get a written reading of how they fell, by ring, by which way up they landed and by which pieces touched. It looks like glossy blue glass rounds painted with gold runes, on a pixel-art white linen cloth with a tasselled fringe, laid on a dark oak table. Also known as a rune reading, a rune cast or an Elder Futhark divination game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+DW+Pica:ital@0;1&amp;family=Spectral:ital,wght@0,400;0,600;1,400&amp;display=swap">
+<style>
+/* Layout: one square of oak table with a linen cloth on it, on a woad-blue page, with the reading set beneath it (beside it when wide) like a page from an old book on runes. */
+:root {
+  --woad: #1f3044;
+  --woad-deep: #152231;
+  --linen: #f1eee6;
+  --linen-text: #e6e0d2;
+  --glass: #1a3aa6;
+  --gold: #e3b448;
+  --thread: #8597b8;
+  --font-display: "IM Fell DW Pica", Georgia, serif;
+  --font-body: "Spectral", Georgia, serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { height: 100%; background: var(--woad); -webkit-text-size-adjust: 100%; }
+body {
+  min-height: 100%;
+  margin: 0;
+  background: var(--woad);
+  color: var(--linen-text);
+  font: 400 1.0625rem/1.55 var(--font-body);
+}
+h1, h2, h3, h4, p, ol { margin: 0; padding: 0; font-weight: 400; }
+h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; color: var(--linen); }
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 560px);
+  justify-content: center;
+  gap: 14px;
+  padding: 14px 16px 48px;
+}
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+h1 { font-size: 2.1rem; line-height: 1.1; }
+
+button { font: inherit; color: var(--linen-text); cursor: pointer; }
+.plain {
+  min-height: 44px;
+  padding: 6px 16px;
+  background: var(--woad-deep);
+  border: 1px solid #5b7089;
+  border-radius: 4px;
+}
+.plain:hover { border-color: var(--linen); }
+#mute { font-size: 0.9375rem; padding: 6px 12px; }
+:focus-visible { outline: 3px solid var(--linen); outline-offset: 3px; }
+
+.ask label { display: block; margin-bottom: 6px; text-wrap: balance; }
+#question {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--linen);
+  background: var(--woad-deep);
+  border: 1px solid #5b7089;
+  border-radius: 4px;
+}
+
+.table { min-width: 0; }
+#cloth { position: relative; width: 100%; aspect-ratio: 1; margin: 0 auto; }
+#canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 2px solid #0d1620;
+  border-radius: 4px;
+}
+#pouch {
+  position: absolute;
+  left: 31.7%;
+  top: 31.9%;
+  width: 36.4%;
+  height: 36%;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 40% 40% 46% 46%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#pouch:focus-visible { outline-color: var(--glass); outline-offset: 0; }
+#status { margin-top: 10px; font-size: 1.125rem; color: var(--linen); }
+.rule { margin-top: 6px; font-size: 0.9375rem; font-style: italic; }
+
+#reading { max-width: 62ch; padding-top: 18px; }
+.arrive { animation: arrive 0.7s ease-out; }
+@keyframes arrive { from { opacity: 0.35; } to { opacity: 1; } }
+#reading h2 { font-size: 1.9rem; line-height: 1.2; margin-bottom: 8px; }
+#reading h2:focus { outline: none; }
+.asked { overflow-wrap: anywhere; }
+.ring { margin-top: 30px; }
+.ring h3 { font-size: 1.65rem; line-height: 1.2; font-variant: small-caps; letter-spacing: 0.02em; }
+.gloss { font-style: italic; margin-bottom: 8px; }
+.ring ol { list-style: none; }
+.entry { margin: 0 -10px; padding: 12px 10px; border-radius: 6px; }
+.entry.chosen { background: var(--woad-deep); }
+.entry button {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+.entry svg { display: block; width: 58px; height: 58px; }
+.name { font-family: var(--font-display); font-size: 1.7rem; line-height: 1.15; color: var(--linen); }
+.literal { display: block; font-style: italic; }
+.tag {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 8px 2px;
+  font: 400 0.9375rem/1.35 var(--font-body);
+  vertical-align: 0.25em;
+  color: var(--woad-deep);
+  background: var(--gold);
+  border-radius: 3px;
+}
+.entry p { margin-top: 8px; }
+.counsel {
+  margin-top: 30px;
+  padding: 20px 22px 22px;
+  background: var(--woad-deep);
+  border-radius: 3px;
+}
+.counsel h3 { font-size: 1.15rem; font-variant: small-caps; letter-spacing: 0.02em; }
+.counsel p { font: italic 1.6rem/1.3 var(--font-display); color: var(--gold); text-wrap: balance; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+#copied { min-height: 1.6em; margin-top: 8px; }
+.about { max-width: 62ch; margin-top: 16px; padding-top: 16px; border-top: 1px solid #46596f; font-size: 0.9375rem; }
+.about h2 { font-size: 1.25rem; margin-bottom: 4px; }
+
+@media (max-width: 899px) and (max-height: 720px) { #cloth { max-width: 340px; } }
+@media (min-width: 900px) {
+  .page {
+    grid-template-columns: minmax(0, 560px) minmax(0, 34rem);
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 56px;
+    padding: 32px 32px 64px;
+  }
+  .table { grid-column: 1; grid-row: 1 / span 4; align-self: start; position: sticky; top: 24px; }
+  header, .ask, #reading, .about { grid-column: 2; }
+  .about { align-self: start; }
+  h1 { font-size: 2.8rem; }
+}
+@media (min-width: 900px) and (max-height: 720px) { #cloth { max-width: 420px; } }
+@media (prefers-reduced-motion: reduce) { .arrive { animation: none; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <h1>Runecast</h1>
+    <button type="button" id="mute" class="plain">Sound on</button>
+  </header>
+
+  <div class="ask">
+    <label for="question">Hold a question in mind. Write it down if you like.</label>
+    <input type="text" id="question" maxlength="140" autocomplete="off">
+  </div>
+
+  <div class="table">
+    <div id="cloth">
+      <canvas id="canvas" role="img" aria-label="A round white linen cloth on an oak table, stitched with three rings"></canvas>
+      <button type="button" id="pouch" aria-label="Pouch of runes. Hold to shake, let go to cast."></button>
+    </div>
+    <p id="status" role="status"></p>
+    <p class="rule">Pieces at the heart speak of the matter now, pieces in the weave of what is at work on it, and pieces at the rim of what is coming or leaving.</p>
+  </div>
+
+  <section id="reading" aria-labelledby="reading-title" hidden></section>
+
+  <footer class="about">
+    <h2>About the runes</h2>
+    <p>The oldest description of casting lots like this comes from Tacitus, around AD 98, who says the Germanic peoples cut a branch from a fruit tree into slips, marked them, and threw them onto a white cloth. The pieces here are glass, and the 24 runes painted on them are the Elder Futhark, the oldest runic alphabet. Reading reversed runes and reading by rings are modern habits. This is a game, so take the reading as something to think with and nothing more.</p>
+  </footer>
+</main>
+
+<script>
+"use strict";
+
+/* ==== PURE: the runes, the throw and the reading. No drawing in here. ==== */
+
+const RUNES = [
+  { name: "Fehu", sound: "f", literal: "cattle, wealth", aett: 1, reversible: true,
+    lines: [[[3,0],[3,16]], [[3,10],[9,4]], [[3,5],[8,0]]],
+    up: "You have something to show for your work, and it is enough to use. Wealth in this rune is a herd, so it stays healthy when it moves and is shared.",
+    rev: "Something you worked for is leaking away or sitting idle. Look at where your money and effort go before you try to earn more of either.",
+    theme: "what you have earned", themeRev: "a cost you have stopped noticing",
+    counsel: "Put some of what you have to use this week.", counselRev: "Find one thing that drains you and stop paying for it." },
+  { name: "Uruz", sound: "u", literal: "wild ox, strength", aett: 1, reversible: true,
+    lines: [[[2,16],[2,0],[8,6],[8,16]]],
+    up: "You have more strength for this than you have used so far. It is the plain kind that comes back with food, sleep and a good day's work.",
+    rev: "You are pushing with strength you don't have at the moment, or holding back strength you do. Either way the effort and the task are badly matched.",
+    theme: "a strength you haven't used yet", themeRev: "strength spent in the wrong place",
+    counsel: "Start with the heavy part, while you are fresh.", counselRev: "Rest before you push again." },
+  { name: "Thurisaz", sound: "th", literal: "giant, thorn", aett: 1, reversible: true,
+    lines: [[[3,0],[3,16]], [[3,4],[8,8],[3,12]]],
+    up: "There is a thorn in this, something sharp that makes you stop before you walk on. Treat it as a guard at a gate and ask what it is keeping you from rushing into.",
+    rev: "You may be picking at something that would settle if you left it alone. A quick, defensive answer is likely to cost more than the first scratch did.",
+    theme: "a thorn in the path", themeRev: "a quarrel that feeds itself",
+    counsel: "Stop at the gate and look before you go through.", counselRev: "Let the next sharp remark pass unanswered." },
+  { name: "Ansuz", sound: "a", literal: "a god, speech", aett: 1, reversible: true,
+    lines: [[[3,0],[3,16]], [[3,0],[9,5]], [[3,5],[9,10]]],
+    up: "Somebody is telling you something useful, perhaps in passing. Listen for the advice you would normally nod at and forget.",
+    rev: "The words around this are muddled. Someone has said less than they meant, or you heard what you were expecting to hear.",
+    theme: "a conversation worth having", themeRev: "a message that went astray",
+    counsel: "Ask the question out loud and wait for the whole answer.", counselRev: "Check what was really said before you act on it." },
+  { name: "Raidho", sound: "r", literal: "riding, a journey", aett: 1, reversible: true,
+    lines: [[[3,16],[3,0],[8,4],[3,8],[8,16]]],
+    up: "You are already moving, even if it feels slow from the saddle. Keep a steady pace and let the next stretch show itself when you reach it.",
+    rev: "The trip has stalled, or you are travelling at somebody else's speed. There is no disgrace in changing your route.",
+    theme: "a journey already begun", themeRev: "a journey that has left its road",
+    counsel: "Choose the next stop and set off for it.", counselRev: "Pull over and check the map before you go any further." },
+  { name: "Kenaz", sound: "k", literal: "torch, craft", aett: 1, reversible: true,
+    lines: [[[8,2],[2.5,8],[8,14]]],
+    up: "You can see this more clearly than you could a while ago. It is a good time to make something, and to learn from someone who knows the work.",
+    rev: "The light is poor here, and you are guessing at shapes. Something you used to enjoy making may also have gone cold.",
+    theme: "a light to work by", themeRev: "a light that has burned low",
+    counsel: "Make a small piece of it with your own hands.", counselRev: "Leave the decision until you can see it better." },
+  { name: "Gebo", sound: "g", literal: "a gift, exchange", aett: 1, reversible: false,
+    lines: [[[1,2],[9,14]], [[9,2],[1,14]]],
+    up: "Something is being given, and a gift ties two people together. Notice whether what goes out and what comes back are roughly equal.",
+    theme: "a gift that asks one back",
+    counsel: "Give something back while the thanks are still warm." },
+  { name: "Wunjo", sound: "w", literal: "joy, belonging", aett: 1, reversible: true,
+    lines: [[[3,16],[3,0],[8,4],[3,8]]],
+    up: "There is real gladness in this, the easy kind you feel among people who know you. Let yourself have it without looking for the catch.",
+    rev: "The pleasure has gone out of something that used to hold it. You may be keeping up a cheerful face for people who would forgive a tired one.",
+    theme: "an ordinary gladness", themeRev: "a joy that has gone flat",
+    counsel: "Say yes to the good company on offer.", counselRev: "Tell one friend how it has really been." },
+
+  { name: "Hagalaz", sound: "h", literal: "hail, disruption", aett: 2, reversible: false,
+    lines: [[[2,0],[2,16]], [[8,0],[8,16]], [[2,6],[8,10]]],
+    up: "Something has flattened your plans here, the way hail flattens a field in ten minutes. Hail melts into water, and whatever you plant next can use it.",
+    theme: "a disruption nobody chose",
+    counsel: "Let the storm finish, then see what is still standing." },
+  { name: "Nauthiz", sound: "n", literal: "need, constraint", aett: 2, reversible: false,
+    lines: [[[5,0],[5,16]], [[2,6],[8,10]]],
+    up: "You are short of something, and the shortage is doing the deciding. Work out what you truly need here, because it is probably less than you want.",
+    theme: "a need you can't argue with",
+    counsel: "Name the one thing you can't do without and see to that first." },
+  { name: "Isa", sound: "i", literal: "ice, stillness", aett: 2, reversible: false,
+    lines: [[[5,0],[5,16]]],
+    up: "This has frozen, and shoving at it will only tire you out. Use the pause to look around, because you rarely get to stand this still.",
+    theme: "a stillness you didn't ask for",
+    counsel: "Put off the decision that isn't due yet." },
+  { name: "Jera", sound: "j", literal: "year, harvest", aett: 2, reversible: false,
+    lines: [[[5,2],[1,6],[5,10]], [[5,6],[9,10],[5,14]]],
+    up: "What you planted is coming up at the speed it grows. The result belongs to its own season, and tending it does more good than checking on it.",
+    theme: "slow work that is ripening",
+    counsel: "Keep doing the small regular thing that got you this far." },
+  { name: "Eihwaz", sound: "ei", literal: "yew tree, endurance", aett: 2, reversible: false,
+    lines: [[[8,3],[5,0],[5,16],[2,13]]],
+    up: "You are tougher about this than you give yourself credit for. The yew bends, takes its time and outlasts most of what is built around it.",
+    theme: "an endurance you can lean on",
+    counsel: "Hold your ground, and bend where bending costs you nothing." },
+  { name: "Perthro", sound: "p", literal: "dice cup, chance", aett: 2, reversible: true,
+    lines: [[[8,0],[5,3],[2,0],[2,16],[5,13],[8,16]]],
+    up: "Part of this is hidden from you, and part of it is luck. Play it as you would a game among friends, and stake only what you can spare.",
+    rev: "Something is being kept back, possibly by you. Be slow to bet on a thing you haven't been shown.",
+    theme: "a thing still hidden", themeRev: "a secret kept too long",
+    counsel: "Take the small chance and leave the large one.", counselRev: "Ask what you haven't been told." },
+  { name: "Algiz", sound: "z", literal: "elk, protection", aett: 2, reversible: true,
+    lines: [[[5,0],[5,16]], [[5,7],[1,1]], [[5,7],[9,1]]],
+    up: "You are better guarded here than you feel. Some of that is other people, and some of it is your own good sense about when to step back.",
+    rev: "Your guard is down in a place where you could use it. You may have said yes to something that deserved a slower answer.",
+    theme: "a shelter you can trust", themeRev: "a side you have left unguarded",
+    counsel: "Keep the boundary you already know you need.", counselRev: "Take back one yes that you gave too quickly." },
+  { name: "Sowilo", sound: "s", literal: "sun, success", aett: 2, reversible: false,
+    lines: [[[7,1],[3,6],[7,10],[3,15]]],
+    up: "You are on warm, clear ground, and you have the energy for it. Go at it openly while you feel this sure of yourself.",
+    theme: "a clear run of daylight",
+    counsel: "Do it in the open, while the light is good." },
+
+  { name: "Tiwaz", sound: "t", literal: "the god Tyr, justice", aett: 3, reversible: true,
+    lines: [[[5,0],[5,16]], [[1,5],[5,0],[9,5]]],
+    up: "You know what the fair thing is here, and you know it costs something. This is the rune of Tyr, who gave up a hand so that the wolf could be bound.",
+    rev: "Something about this is unfair, and you have been talking around it. You may also be fighting for a side you no longer believe in.",
+    theme: "a promise that has a price", themeRev: "a fight that has lost its reason",
+    counsel: "Do the fair thing and accept what it costs.", counselRev: "Put down the argument you no longer believe in." },
+  { name: "Berkano", sound: "b", literal: "birch, new growth", aett: 3, reversible: true,
+    lines: [[[3,16],[3,0],[8,4],[3,8],[8,12],[3,16]]],
+    up: "Something new is starting, and it is small enough to be overlooked. It wants shelter and patience more than it wants advice.",
+    rev: "A new thing is struggling to take. Look at the soil before you blame the seed, because the trouble is probably close to home.",
+    theme: "a small beginning", themeRev: "a beginning that hasn't taken root",
+    counsel: "Look after the new thing before you show it to anyone.", counselRev: "Clear some room before you plant anything else." },
+  { name: "Ehwaz", sound: "e", literal: "horse, partnership", aett: 3, reversible: true,
+    lines: [[[2,16],[2,0],[5,5],[8,0],[8,16]]],
+    up: "Someone you work well with is carrying part of this. Horse and rider both get there sooner when neither is dragging the other.",
+    rev: "You and somebody else are pulling at different speeds. Find out whether you want a new road or only a new pace.",
+    theme: "a partnership that carries you", themeRev: "a partnership out of step",
+    counsel: "Trust your partner with half of the work.", counselRev: "Agree on the pace before you argue about the road." },
+  { name: "Mannaz", sound: "m", literal: "a person, humankind", aett: 3, reversible: true,
+    lines: [[[2,16],[2,0],[8,7]], [[8,16],[8,0],[2,7]]],
+    up: "This is about you among other people, and about seeing yourself as they do. Ask for help the way you would like to be asked.",
+    rev: "You have been alone with this too long, or hard on yourself in private. The picture you have of yourself leaves out what your friends can see.",
+    theme: "your place among other people", themeRev: "a harsh opinion of yourself",
+    counsel: "Ask someone who knows you what they see.", counselRev: "Speak to yourself as you would to a friend." },
+  { name: "Laguz", sound: "l", literal: "water, a lake", aett: 3, reversible: true,
+    lines: [[[4,16],[4,0],[8,5]]],
+    up: "Your feeling about this is running ahead of your reasons, and it is worth following for a while. Water finds its way down without a plan.",
+    rev: "You are in deeper than you meant to be, and it is hard to tell your own feelings from other people's. Find the bottom with your feet before you swim on.",
+    theme: "a feeling that knows the way", themeRev: "a feeling that has you out of your depth",
+    counsel: "Follow your first feeling and check it again tomorrow.", counselRev: "Get back to the shallows and think there." },
+  { name: "Ingwaz", sound: "ng", literal: "the god Ing, seed", aett: 3, reversible: false,
+    lines: [[[5,2],[9.5,8],[5,14],[0.5,8],[5,2]]],
+    up: "Most of the work here is done, and very little of it shows yet. Leave it to rest, the way you would leave a seed, until it is ready to be seen.",
+    theme: "a seed that is nearly ready",
+    counsel: "Finish the last piece quietly, then let it rest." },
+  { name: "Dagaz", sound: "d", literal: "day, dawn", aett: 3, reversible: false,
+    lines: [[[1,2],[1,14],[9,2],[9,14],[1,2]]],
+    up: "This is the hour when it gets light, and things you have walked past look different. You may find you have already changed your mind.",
+    theme: "a change of light",
+    counsel: "Open the curtains and look at it fresh." },
+  { name: "Othala", sound: "o", literal: "inheritance, home", aett: 3, reversible: true,
+    lines: [[[1,15],[9,5],[5,0],[1,5],[9,15]]],
+    up: "This touches home, family and what they passed on to you. Some of it is worth keeping exactly as you found it.",
+    rev: "You are carrying something that belonged to the people before you. You are allowed to set down the parts that don't fit your own house.",
+    theme: "what was handed down to you", themeRev: "an old habit of the family's",
+    counsel: "Take out something you were handed down and use it.", counselRev: "Put down one inherited thing you never chose." }
+];
+
+/* Distances are fractions of the cloth's radius, which is 214 pixels in the cloth picture. y runs down. */
+const CLOTH_R = 214;
+const PIECE_R = 28.5 / CLOTH_R;
+const HEART_R = 0.36;
+const WEAVE_R = 0.70;
+const REST_R = 1 - PIECE_R - 0.012;
+const STEP = 1 / 120;
+
+function mulberry32(a) {
+  return function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* The whole throw, worked out in advance. Same seed and power, same fall.
+   Returns the settled pieces, every frame of the flight, and the moments that make a sound. */
+function simulateCast(seed, power) {
+  const rand = mulberry32(seed >>> 0);
+  const deck = RUNES.map((_, i) => i);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  const faces = Array.from({ length: 9 }, () => rand() < 0.55);
+  let count = faces.filter(Boolean).length;
+  while (count < 3 || count > 6) {
+    const wanted = count < 3, i = Math.floor(rand() * 9);
+    if (faces[i] !== wanted) { faces[i] = wanted; count += wanted ? 1 : -1; }
+  }
+
+  const gravity = 9.5;
+  const bodies = faces.map((up, i) => {
+    const out = 0.14 + i * 0.03 + rand() * 0.03;
+    const vz = 1.9 + 0.6 * power + rand() * 0.6;
+    const flight = 2 * vz / gravity;
+    const hop = flight * 0.34;
+    const x = -0.9 + (rand() - 0.5) * 0.14, y = 0.78; /* the mouth of the pouch, in the corner */
+    const around = rand() * Math.PI * 2;
+    const spread = Math.sqrt(rand()) * (0.5 + 0.22 * power);
+    const landX = -0.27 + 0.12 * power + Math.cos(around) * spread * 1.05;
+    const landY = 0.27 - 0.12 * power + Math.sin(around) * spread * 0.95;
+    return {
+      rune: deck[i], up, x, y, z: 0, vz, out, flight, hop,
+      vx: (landX - x) / flight, vy: (landY - y) / flight,
+      angle: rand() * Math.PI * 2,
+      spin: (rand() < 0.5 ? -1 : 1) * (3 + rand() * 7),
+      turns: (2 + Math.floor(rand() * 2)) * 2 * Math.PI + (up ? 0 : Math.PI),
+      axis: rand() * Math.PI, tilt: 0, landings: 0
+    };
+  });
+
+  const frames = [], sounds = [];
+  let t = 0;
+  const record = () => frames.push(bodies.map(b =>
+    ({ x: b.x, y: b.y, z: b.z, angle: b.angle, tilt: b.tilt, axis: b.axis, out: t >= b.out })));
+  record();
+  for (;;) {
+    t += STEP;
+    let moving = false;
+    for (const b of bodies) {
+      const age = t - b.out;
+      if (age < 0) { moving = true; continue; }
+      if (b.landings < 2) {
+        moving = true;
+        const first = age < b.flight;
+        const p = first ? age : age - b.flight;
+        b.z = Math.max(0, (first ? b.vz : b.vz * 0.34) * p - gravity * p * p / 2);
+        b.tilt = b.turns * (first ? 0.86 * age / b.flight : 0.86 + 0.14 * Math.min(1, p / b.hop));
+        if (b.landings === 0 && !first) {
+          b.landings = 1; b.vx *= 0.6; b.vy *= 0.6; b.spin *= 0.7;
+          sounds.push({ t, loud: 0.9, pitch: b.rune, cloth: true });
+        } else if (b.landings === 1 && p >= b.hop) {
+          b.landings = 2; b.z = 0; b.vx *= 0.85; b.vy *= 0.85;
+          sounds.push({ t, loud: 0.4, pitch: b.rune, cloth: true, second: true });
+        }
+      } else {
+        const rest = age - b.flight - b.hop;
+        b.tilt = b.turns + 0.32 * Math.exp(-9 * rest) * Math.sin(30 * rest);
+        const v = Math.hypot(b.vx, b.vy);
+        const slower = Math.max(0, v - (2.2 + 1.4 * v) * STEP);
+        if (v > 0) { b.vx *= slower / v; b.vy *= slower / v; }
+        const s = Math.abs(b.spin);
+        b.spin = Math.sign(b.spin) * Math.max(0, s - (4.5 + 3.5 * s) * STEP);
+        if (slower > 0 || b.spin !== 0 || rest < 0.45) moving = true;
+      }
+      b.x += b.vx * STEP; b.y += b.vy * STEP; b.angle += b.spin * STEP;
+      if (b.landings > 0) {
+        const r = Math.hypot(b.x, b.y);
+        if (r > REST_R - 0.06) {
+          const push = (r - REST_R + 0.06) * 70 * STEP;
+          b.vx -= b.x / r * push; b.vy -= b.y / r * push;
+        }
+        if (r > REST_R) { b.x *= REST_R / r; b.y *= REST_R / r; }
+      }
+    }
+    for (let i = 0; i < 9; i++) for (let j = i + 1; j < 9; j++) {
+      const a = bodies[i], b = bodies[j];
+      if (!a.landings || !b.landings) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
+      const over = 2 * PIECE_R - d;
+      if (over <= 0) continue;
+      const nx = dx / d, ny = dy / d;
+      const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      if (closing > 0) {
+        const kick = closing * 0.8;
+        const graze = (a.vx - b.vx) * -ny + (a.vy - b.vy) * nx;
+        a.vx -= nx * kick; a.vy -= ny * kick; b.vx += nx * kick; b.vy += ny * kick;
+        a.spin += graze * 1.6; b.spin += graze * 1.6;
+        if (closing > 0.25) sounds.push({ t, loud: Math.min(1, 0.3 + closing * 0.5), pitch: a.rune, cloth: false });
+      }
+      const ease = over * 0.09;
+      a.x -= nx * ease; a.y -= ny * ease; b.x += nx * ease; b.y += ny * ease;
+    }
+    record();
+    if (!moving || t > 2.6) break;
+  }
+
+  /* Make sure nothing overlaps and nothing hangs off the cloth, then ease into that. */
+  const before = bodies.map(b => ({ x: b.x, y: b.y }));
+  for (let pass = 0, clear = false; !clear && pass < 2000; pass++) {
+    clear = true;
+    for (let i = 0; i < 9; i++) for (let j = i + 1; j < 9; j++) {
+      const a = bodies[i], b = bodies[j];
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
+      if (d >= 2 * PIECE_R) continue;
+      clear = false;
+      const half = (2 * PIECE_R - d) / 2 + 0.0008;
+      a.x -= dx / d * half; a.y -= dy / d * half; b.x += dx / d * half; b.y += dy / d * half;
+    }
+    for (const b of bodies) {
+      const r = Math.hypot(b.x, b.y);
+      if (r > REST_R) { b.x *= REST_R / r; b.y *= REST_R / r; }
+    }
+  }
+  const settled = bodies.map(b => ({ x: b.x, y: b.y }));
+  for (let k = 1; k <= 14; k++) {
+    const e = 1 - Math.pow(1 - k / 14, 2);
+    bodies.forEach((b, i) => {
+      b.x = before[i].x + (settled[i].x - before[i].x) * e;
+      b.y = before[i].y + (settled[i].y - before[i].y) * e;
+      b.tilt = b.turns;
+    });
+    t += STEP;
+    record();
+  }
+
+  return {
+    seed, power, frames, sounds,
+    pieces: bodies.map(b => ({
+      rune: b.rune, x: b.x, y: b.y, angle: b.angle, up: b.up,
+      reversed: b.up && RUNES[b.rune].reversible && Math.cos(b.angle) < 0
+    }))
+  };
+}
+
+const COUNT_WORDS = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const RINGS = [
+  { name: "The heart", gloss: "What the matter is, right now.",
+    empty: "Nothing fell at the heart. The matter has not settled into one thing yet, so take your lead from the weave." },
+  { name: "The weave", gloss: "What is at work on it.",
+    empty: "Nothing fell in the weave. Little is pulling on this from outside; what happens is largely yours to decide." },
+  { name: "The rim", gloss: "What is on its way, or only now leaving.",
+    empty: "Nothing fell at the rim. No change is on the road yet." }
+];
+const FAMILIES = [
+  "the first family of runes, which deals in everyday things: work, home, the body, what you own.",
+  "the second family of runes, which deals in what nobody chooses: weather, timing, need.",
+  "the third family of runes, which deals in people: loyalty, partnership, kin, your place among them."
+];
+
+function composeReading(cast, question) {
+  const read = cast.pieces
+    .map((p, piece) => {
+      const rune = RUNES[p.rune], r = Math.hypot(p.x, p.y);
+      return {
+        piece, up: p.up, x: p.x, y: p.y, r, rune: p.rune,
+        ring: r < HEART_R ? 0 : r <= WEAVE_R ? 1 : 2,
+        name: rune.name, literal: rune.literal, reversed: p.reversed,
+        text: p.reversed ? rune.rev : rune.up,
+        theme: p.reversed ? rune.themeRev : rune.theme,
+        counsel: p.reversed ? rune.counselRev : rune.counsel
+      };
+    })
+    .filter(p => p.up)
+    .sort((a, b) => a.r - b.r);
+
+  const sections = RINGS.map((ring, i) => {
+    const entries = read.filter(p => p.ring === i);
+    return { name: ring.name, gloss: ring.gloss, entries, empty: entries.length ? "" : ring.empty };
+  });
+
+  const together = [];
+  const nearest = read[0], outermost = read[read.length - 1];
+  const hasHeart = sections[0].entries.length > 0;
+  if (hasHeart) together.push(`At the centre of this is ${nearest.theme}.`);
+  if (sections[2].entries.length) {
+    together.push(`${hasHeart ? "Coming toward it" : "On its way, or just leaving,"} is ${outermost.theme}.`);
+  }
+
+  const pairs = [];
+  for (let i = 0; i < read.length; i++) for (let j = i + 1; j < read.length; j++) {
+    const gap = Math.hypot(read[i].x - read[j].x, read[i].y - read[j].y) - 2 * PIECE_R;
+    if (gap < 0.12 * 2 * PIECE_R) pairs.push({ a: read[i], b: read[j], gap });
+  }
+  pairs.sort((p, q) => p.gap - q.gap);
+  for (const { a, b } of pairs.slice(0, 2)) {
+    together.push(`${a.name} and ${b.name} fell side by side, so treat ${a.theme} and ${b.theme} as one matter.`);
+  }
+
+  const turnable = read.filter(p => RUNES[p.rune].reversible);
+  const turned = turnable.filter(p => p.reversed).length;
+  if (turnable.length > 1 && turned === 0) {
+    together.push("None of the runes that could have landed upside down did, so read each one at its plain meaning.");
+  } else if (turned * 2 > read.length) {
+    together.push("Most of what fell lies reversed. This cast is about what is blocked, and blocked things are worth knowing about.");
+  }
+
+  const families = [1, 2, 3].map(f => read.filter(p => RUNES[p.rune].aett === f).length);
+  const most = Math.max(...families);
+  if (most >= 3 && most * 2 >= read.length && families.filter(n => n === most).length === 1) {
+    const share = most === read.length ? "All" : most * 2 > read.length ? "Most" : "Half";
+    together.push(`${share} of these belong to ${FAMILIES[families.indexOf(most)]}`);
+  }
+  if (read.length === 3) {
+    together.push("Most of the glass stayed silent. If this reading feels thin, it is. Ask again another day.");
+  }
+
+  const shown = COUNT_WORDS[read.length], hidden = COUNT_WORDS[9 - read.length];
+  const asked = (question || "").trim();
+  return {
+    opening: asked ? `You asked: ${asked}` : "You cast without a question, so read this as a word on the day.",
+    fall: `Nine pieces thrown. ${shown[0].toUpperCase() + shown.slice(1)} showed their faces and ${hidden} kept them hidden.`,
+    sections, together: together.join(" "), counsel: nearest.counsel
+  };
+}
+
+function readingAsText(reading) {
+  const out = ["Runecast", "", reading.opening, reading.fall];
+  for (const s of reading.sections) {
+    out.push("", s.name.toUpperCase(), s.gloss);
+    if (s.empty) out.push("", s.empty);
+    for (const e of s.entries) out.push("", `${e.name} (${e.literal})${e.reversed ? ", reversed" : ""}`, e.text);
+  }
+  if (reading.together) out.push("", "TAKEN TOGETHER", reading.together);
+  out.push("", "COUNSEL", reading.counsel);
+  return out.join("\n");
+}
+
+/* ==== END PURE ==== */
+
+const $ = id => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+const css = getComputedStyle(document.documentElement);
+const colour = name => css.getPropertyValue("--" + name).trim();
+const COLOURS = { glass: colour("glass"), gold: colour("gold"), thread: colour("thread") };
+
+/* ---- Drawing ---- */
+
+/* Everything on the canvas is measured in art pixels: the cloth picture is 512 of them across.
+   A is how many canvas pixels one art pixel covers. */
+const ART = 512, MIDDLE = 255.5, R = CLOTH_R;
+let size = 0, A = 1, clothLayer = null, sprites = {};
+
+function layer(w, h) {
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(w); c.height = Math.ceil(h || w);
+  return c;
+}
+
+const pictures = {};
+const picturesReady = Promise.all(["cloth", "pouch"].map(name => new Promise((done, failed) => {
+  const picture = pictures[name] = new Image();
+  picture.onload = done; picture.onerror = failed;
+  picture.src = `assets/${name}.png`;
+})));
+
+function runeMiddle(rune) {
+  const points = rune.lines.flat(), xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+}
+
+/* A glass nugget of radius r centred on 0,0. The light always comes from the upper left. */
+function drawGlass(g, r) {
+  const disc = k => { g.beginPath(); g.arc(0, 0, r * k, 0, Math.PI * 2); };
+  const dome = g.createRadialGradient(-r * 0.12, -r * 0.14, r * 0.05, 0, 0, r);
+  dome.addColorStop(0, "#2146b8"); dome.addColorStop(0.5, COLOURS.glass);
+  dome.addColorStop(0.82, "#11267c"); dome.addColorStop(1, "#081350");
+  disc(0.985); g.fillStyle = dome; g.fill();
+  g.save();
+  disc(0.93); g.clip();
+  /* light gathered inside the far edge */
+  const gather = g.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.93, -r * 0.3, -r * 0.3, r * 1.33);
+  gather.addColorStop(0, "rgba(120,170,255,0)"); gather.addColorStop(0.55, "rgba(120,170,255,0.5)");
+  gather.addColorStop(1, "rgba(205,228,255,0.95)");
+  g.fillStyle = gather; g.fillRect(-r, -r, 2 * r, 2 * r);
+  g.restore();
+  /* the window reflected near the top */
+  g.save();
+  g.rotate(-Math.PI / 4); g.translate(0, -r * 0.755);
+  g.beginPath(); g.ellipse(0, 0, r * 0.27, r * 0.088, 0, 0, Math.PI * 2);
+  g.fillStyle = "rgba(255,255,255,0.95)"; g.fill();
+  g.beginPath(); g.ellipse(r * 0.42, r * 0.09, r * 0.05, r * 0.045, 0, 0, Math.PI * 2);
+  g.fillStyle = "rgba(255,255,255,0.7)"; g.fill();
+  g.restore();
+  g.beginPath(); g.arc(0, 0, r * 0.955, Math.PI * 0.95, Math.PI * 1.6);
+  g.lineWidth = r * 0.025; g.strokeStyle = "rgba(150,185,255,0.45)"; g.stroke();
+}
+
+/* Gold paint: the brush is a row of dabs whose width wavers a little. */
+function drawPaint(g, rune, height, seed) {
+  const u = height / 16, [mx, my] = runeMiddle(rune);
+  const brush = (dx, dy, width, style) => {
+    const rand = mulberry32(seed * 131 + 7);
+    g.fillStyle = style;
+    g.beginPath();
+    for (const line of rune.lines) for (let i = 1; i < line.length; i++) {
+      const [x0, y0] = line[i - 1], [x1, y1] = line[i];
+      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.16), wave = rand() * 6, beat = 0.5 + rand() * 0.5;
+      for (let k = 0; k <= n; k++) {
+        const s = k / n, x = (x0 + (x1 - x0) * s - mx) * u + dx * u, y = (y0 + (y1 - y0) * s - my) * u + dy * u;
+        const w = width / 2 * u * (rune.brush || 1) * (1 + 0.13 * Math.sin(wave + k * 0.16 * beat) + 0.06 * Math.sin(wave * 2 + k * 0.41));
+        g.moveTo(x + w, y); g.arc(x, y, w, 0, Math.PI * 2);
+      }
+    }
+    g.fill();
+  };
+  brush(0.32, 0.38, 2.15, "rgba(3,8,42,0.6)");
+  const gold = g.createLinearGradient(-5 * u, -8 * u, 5 * u, 8 * u);
+  gold.addColorStop(0, "#f6d474"); gold.addColorStop(0.35, COLOURS.gold);
+  gold.addColorStop(0.55, "#f3cc66"); gold.addColorStop(1, "#d49a2c");
+  brush(0, 0, 2.05, gold);
+  brush(-0.38 * (rune.brush || 1), -0.3 * (rune.brush || 1), 0.55, "#fff3c4");
+}
+
+function sprite(key, draw) {
+  if (!sprites[key]) {
+    const r = PIECE_R * R * A * 1.3;
+    const c = layer(r * 2.04), g = c.getContext("2d");
+    g.translate(c.width / 2, c.height / 2);
+    draw(g, r);
+    sprites[key] = c;
+  }
+  return sprites[key];
+}
+
+function shadowSprite() {
+  if (!sprites.shadow) {
+    const c = layer(128), g = c.getContext("2d");
+    const fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    fade.addColorStop(0, "rgba(22,28,62,0.75)"); fade.addColorStop(0.64, "rgba(22,30,78,0.62)");
+    fade.addColorStop(0.78, "rgba(38,72,190,0.3)"); fade.addColorStop(0.9, "rgba(60,105,225,0.12)");
+    fade.addColorStop(1, "rgba(60,105,225,0)");
+    g.fillStyle = fade; g.fillRect(0, 0, 128, 128);
+    sprites.shadow = c;
+  }
+  return sprites.shadow;
+}
+
+/* An embroidered ring: square stitches two art pixels wide, four on and two off. */
+function stitchedRing(g, radius) {
+  const n = Math.round(Math.PI * radius / 6) * 6;
+  for (let i = 0; i < n; i++) {
+    if (i % 6 >= 4) continue;
+    const a = i / n * 2 * Math.PI;
+    g.fillRect(Math.round(MIDDLE + Math.cos(a) * radius) - 1, Math.round(MIDDLE + Math.sin(a) * radius) - 1, 2, 2);
+  }
+}
+
+function stitchedWords(g, words, radius, px) {
+  g.font = `${px}px "IM Fell DW Pica", Georgia, serif`;
+  g.textAlign = "center"; g.textBaseline = "alphabetic";
+  const gap = px * 0.09;
+  const widths = [...words].map(ch => g.measureText(ch).width + gap);
+  let a = -widths.reduce((s, w) => s + w, 0) / 2 / radius;
+  [...words].forEach((ch, i) => {
+    a += widths[i] / 2 / radius;
+    g.save(); g.rotate(a); g.translate(0, -radius);
+    g.fillStyle = COLOURS.thread; g.fillText(ch, 0, 0);
+    g.restore();
+    a += widths[i] / 2 / radius;
+  });
+}
+
+function buildCloth() {
+  const rings = layer(ART), stitch = rings.getContext("2d");
+  stitch.fillStyle = COLOURS.thread;
+  stitchedRing(stitch, HEART_R * R);
+  stitchedRing(stitch, WEAVE_R * R);
+
+  const c = layer(canvas.width), g = c.getContext("2d");
+  g.imageSmoothingEnabled = false;
+  g.scale(A, A);
+  g.drawImage(pictures.cloth, 0, 0, ART, ART);
+  g.drawImage(rings, 0, 0, ART, ART);
+  g.translate(MIDDLE, MIDDLE);
+  const px = Math.max(11 * ART / size, R * 0.064); /* never under 11 pixels on the screen */
+  stitchedWords(g, "heart \u00b7 now", HEART_R * R - px * 1.25, px);
+  stitchedWords(g, "weave \u00b7 what is at work", WEAVE_R * R - px * 1.25, px);
+  stitchedWords(g, "rim \u00b7 what is coming or leaving", R - px * 1.35, px);
+  return c;
+}
+
+function drawPiece(runeIndex, p, grow) {
+  const lift = p.z || 0, r = PIECE_R * R * (1 + lift * 0.4) * (grow || 1);
+  const flat = Math.cos(p.tilt), across = Math.max(0.05, Math.abs(flat));
+
+  ctx.save();
+  ctx.translate(p.x * R + R * (0.014 + lift * 0.2), p.y * R + R * (0.022 + lift * 0.28));
+  ctx.rotate(p.axis); ctx.scale(1, Math.max(0.3, across));
+  ctx.globalAlpha = 0.85 / (1 + lift * 5);
+  const s = r * 1.24 * (1 + lift * 0.7);
+  ctx.drawImage(shadowSprite(), -s, -s, s * 2, s * 2);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(p.x * R, (p.y - lift * 0.12) * R); ctx.rotate(p.axis);
+  /* the glass has a thickness, seen from the side as it turns */
+  const thick = r * 0.34 * Math.sin(p.tilt) * Math.sign(flat || 1);
+  if (Math.abs(thick) > 0.6) {
+    const steps = Math.ceil(Math.abs(thick));
+    ctx.fillStyle = "#0c1c68";
+    for (let i = 0; i <= steps; i++) {
+      ctx.beginPath(); ctx.ellipse(0, thick * i / steps, r * 0.985, r * 0.985 * across, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.scale(1, across); ctx.rotate(-p.axis);
+  const k = r * 1.02;
+  ctx.drawImage(sprite("glass", drawGlass), -k, -k, k * 2, k * 2);
+  if (flat > 0) {
+    ctx.rotate(p.angle);
+    ctx.drawImage(sprite("rune" + runeIndex, (g, big) => drawPaint(g, RUNES[runeIndex], big * 2 * 0.56, runeIndex)), -k, -k, k * 2, k * 2);
+  }
+  ctx.restore();
+}
+
+/* The pouch waits big in the middle of the cloth (away = 0) and rests small on the table's corner (away = 1). */
+const POUCH_AWAY = { x: -205, y: 206.5 };
+function drawPouch(away, shakeX, shakeY, turn) {
+  ctx.save();
+  ctx.translate(POUCH_AWAY.x * away + shakeX, POUCH_AWAY.y * away + shakeY); ctx.scale(2 - away, 2 - away);
+  ctx.save(); ctx.translate(3, 37); ctx.scale(48, 12);
+  const under = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  under.addColorStop(0, "rgba(40,40,70,0.5)"); under.addColorStop(0.82, "rgba(40,40,70,0.42)"); under.addColorStop(1, "rgba(40,40,70,0)");
+  ctx.fillStyle = under; ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+  ctx.rotate(turn);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(pictures.pouch, -63.5, -64);
+  ctx.restore();
+}
+
+/* ---- Sound ---- */
+
+let audio = null, master = null, hiss = null, lastClink = -1;
+let samples = null; /* the recorded sounds; null until they arrive, false if they can't be had */
+let rattle = null;
+const SAMPLE_NAMES = ["clink1", "clink2", "clink3", "clink4", "tap1", "tap2", "rattle"];
+let muted = false;
+try { muted = localStorage.getItem("runecast-muted") === "1"; } catch (e) { /* no storage here */ }
+
+function wakeSound() {
+  if (muted) return;
+  try {
+    if (!audio) {
+      audio = new (window.AudioContext || window.webkitAudioContext)();
+      master = audio.createGain(); master.gain.value = 0.25; master.connect(audio.destination);
+      hiss = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.06), audio.sampleRate);
+      const d = hiss.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      loadSamples();
+    }
+    if (audio.state !== "running") audio.resume().catch(() => {});
+  } catch (e) { audio = null; }
+}
+
+/* Fetch the recordings as the page opens, so the first press only has to decode them. */
+const sampleBytes = SAMPLE_NAMES.map(name => fetch(`assets/${name}.wav`).then(answer => {
+  if (!answer.ok) throw new Error(name);
+  return answer.arrayBuffer();
+}));
+sampleBytes.forEach(bytes => bytes.catch(() => { /* opened as a local file: the synthesised sounds take over */ }));
+
+async function loadSamples() {
+  try {
+    const got = await Promise.all(sampleBytes.map(async bytes => audio.decodeAudioData(await bytes)));
+    samples = Object.fromEntries(got.map((sound, i) => [SAMPLE_NAMES[i], sound]));
+  } catch (e) { samples = false; }
+}
+
+function playSample(name, level, loop) {
+  const source = audio.createBufferSource(), gain = audio.createGain();
+  source.buffer = samples[name]; source.loop = !!loop;
+  source.playbackRate.value = 0.92 + Math.random() * 0.2;
+  gain.gain.value = level;
+  source.connect(gain).connect(master); source.start();
+  return { source, gain };
+}
+
+function startRattle() {
+  if (rattle || muted || !samples || !audio || audio.state !== "running") return;
+  try { rattle = playSample("rattle", 1, true); } catch (e) { rattle = null; }
+}
+
+function stopRattle() {
+  if (!rattle) return;
+  const { source, gain } = rattle, now = audio.currentTime;
+  rattle = null;
+  gain.gain.setValueAtTime(gain.gain.value, now); gain.gain.linearRampToValueAtTime(0, now + 0.06);
+  source.stop(now + 0.07);
+}
+
+/* A moment from the throw: a recorded sound if we have them, a made one if not. */
+function strike(s) {
+  if (!samples) { clink(s.loud, s.pitch, s.cloth); return; }
+  if (muted || !audio || s.second) return;
+  try {
+    if (audio.currentTime - lastClink < 1 / 12) return;
+    lastClink = audio.currentTime;
+    playSample(s.cloth ? "tap" + (1 + Math.floor(Math.random() * 2)) : "clink" + (1 + Math.floor(Math.random() * 4)), s.loud);
+  } catch (e) { /* a missed clink is no loss */ }
+}
+
+/* The made sounds. Glass on glass rings high and bright. Glass on cloth is lower, shorter and mostly thud. */
+function clink(loud, pitch, cloth) {
+  if (muted || !audio) return;
+  try {
+    const now = audio.currentTime;
+    if (now - lastClink < 1 / 12) return;
+    lastClink = now;
+    const tune = 0.92 + (pitch % 9) * 0.02 + Math.random() * 0.03;
+    const partials = cloth ? [[1250, 0.16, 0.04], [2150, 0.06, 0.03]] : [[2150, 0.34, 0.16], [3260, 0.22, 0.11], [4650, 0.12, 0.07]];
+    for (const [hz, level, last] of partials) {
+      const tone = audio.createOscillator(), fade = audio.createGain();
+      tone.frequency.value = hz * tune;
+      fade.gain.setValueAtTime(loud * level, now); fade.gain.exponentialRampToValueAtTime(0.0005, now + last);
+      tone.connect(fade).connect(master); tone.start(now); tone.stop(now + last + 0.01);
+    }
+    const tick = audio.createBufferSource(), band = audio.createBiquadFilter(), fade = audio.createGain();
+    tick.buffer = hiss; band.type = "bandpass"; band.Q.value = 0.9; band.frequency.value = cloth ? 420 : 5200;
+    fade.gain.setValueAtTime(loud * (cloth ? 0.9 : 0.25), now);
+    fade.gain.exponentialRampToValueAtTime(0.0005, now + (cloth ? 0.05 : 0.012));
+    tick.connect(band).connect(fade).connect(master); tick.start(now);
+  } catch (e) { /* a missed clink is no loss */ }
+}
+
+/* ---- The game ---- */
+
+let state = { seed: null, power: 0, question: "", phase: "ready" };
+let mode = "ready"; /* ready, shaking, flying, settled, gathering */
+let cast = null, reading = null, chosen = -1;
+let began = 0, soundsPlayed = 0, looping = false;
+const DEFAULT_POWER = 0.45;
+
+function draw(now) {
+  if (!clothLayer) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(clothLayer, 0, 0);
+  ctx.setTransform(A, 0, 0, A, MIDDLE * A, MIDDLE * A);
+  const t = Math.max(0, (now - began) / 1000);
+
+  if (mode === "ready") drawPouch(0, 0, 0, 0);
+  if (mode === "shaking") {
+    const hard = reduced.matches ? 0 : 0.5 + 0.5 * Math.min(1, t / 1.5);
+    drawPouch(0, Math.sin(t * 47) * 5 * hard, Math.sin(t * 61 + 1) * 4 * hard, Math.sin(t * 39) * 0.09 * hard);
+  }
+  if (mode === "flying") {
+    const frame = cast.frames[Math.min(cast.frames.length - 1, Math.floor(t / STEP))];
+    frame.map((p, i) => ({ p, i })).filter(o => o.p.out).sort((a, b) => a.p.z - b.p.z)
+      .forEach(o => drawPiece(cast.pieces[o.i].rune, o.p));
+    const back = 1 - Math.pow(1 - Math.min(1, t / 0.2), 2);
+    drawPouch(back, 0, 0, 0);
+  }
+  if (mode === "settled") {
+    drawPouch(1, 0, 0, 0);
+    const last = cast.frames[cast.frames.length - 1];
+    last.forEach((p, i) => drawPiece(cast.pieces[i].rune, p));
+    if (chosen >= 0) {
+      const p = cast.pieces[chosen];
+      const px = ART / size; /* one pixel on the screen */
+      ctx.beginPath(); ctx.arc(p.x * R, p.y * R, PIECE_R * R + 3 * px, 0, Math.PI * 2);
+      ctx.lineWidth = 4.5 * px; ctx.strokeStyle = "#5d4312"; ctx.stroke();
+      ctx.lineWidth = 2.75 * px; ctx.strokeStyle = COLOURS.gold; ctx.stroke();
+    }
+  }
+  if (mode === "gathering") {
+    const k = Math.min(1, t / 0.45), e = k * k;
+    cast.frames[cast.frames.length - 1].forEach((p, i) => drawPiece(cast.pieces[i].rune,
+      { ...p, x: p.x * (1 - e), y: p.y * (1 - e) }, 1 - 0.4 * e));
+    drawPouch(1 - Math.min(1, k * 2), 0, 0, 0);
+  }
+}
+
+function tick(now) {
+  const t = (now - began) / 1000;
+  if (mode === "shaking") {
+    if (samples) startRattle();
+    else if (samples === false && Math.random() < 0.4) clink(0.08 + Math.random() * 0.14, Math.floor(Math.random() * 9), false);
+  } else if (mode === "flying") {
+    while (soundsPlayed < cast.sounds.length && cast.sounds[soundsPlayed].t <= t) {
+      const s = cast.sounds[soundsPlayed++];
+      if (t - s.t < 0.1) strike(s);
+    }
+    if (t >= cast.frames.length * STEP) settle();
+  } else if (mode === "gathering" && t >= 0.45) {
+    makeReady();
+  }
+  draw(now);
+  looping = mode === "shaking" || mode === "flying" || mode === "gathering";
+  if (looping) requestAnimationFrame(tick);
+}
+
+function run(next) {
+  mode = next; began = performance.now();
+  if (!looping) { looping = true; requestAnimationFrame(tick); }
+}
+
+function startShake() {
+  if (mode !== "ready") return;
+  wakeSound();
+  run("shaking");
+}
+
+function stopShake() {
+  stopRattle();
+  if (mode === "shaking") { mode = "ready"; draw(performance.now()); }
+}
+
+function release() {
+  stopRattle();
+  if (mode !== "shaking") return;
+  const held = (performance.now() - began) / 1000;
+  throwRunes(held < 0.2 ? DEFAULT_POWER : Math.min(1, (held - 0.2) / 1.3));
+}
+
+function throwRunes(power) {
+  state = { seed: Math.floor(Math.random() * 4294967296), power, question: $("question").value.trim(), phase: "cast" };
+  cast = simulateCast(state.seed, state.power);
+  soundsPlayed = 0;
+  $("status").textContent = "";
+  if (reduced.matches) { settle(); strike({ loud: 0.7, pitch: 3, cloth: false }); return; }
+  run("flying");
+  $("pouch").hidden = true;
+}
+
+function settle(restored) {
+  mode = "settled"; chosen = -1;
+  reading = composeReading(cast, state.question);
+  $("pouch").hidden = true;
+  canvas.style.cursor = "pointer";
+  canvas.setAttribute("aria-label", "The cloth with nine runes where they fell. The reading describes each one.");
+  $("status").textContent = "Here is how they fell. Tap a rune to find what it says.";
+  showReading();
+  if (!restored) {
+    $("reading").classList.add("arrive");
+    $("reading-title").focus({ preventScroll: true });
+  }
+  draw(performance.now());
+}
+
+function makeReady() {
+  mode = "ready"; cast = null; reading = null; chosen = -1;
+  canvas.style.cursor = "";
+  canvas.setAttribute("aria-label", "A round white linen cloth on an oak table, stitched with three rings");
+  $("status").textContent = "Press and hold the pouch to shake it. Let go to cast.";
+  $("pouch").hidden = false;
+}
+
+function castAgain() {
+  if (mode !== "settled") return;
+  state = { seed: null, power: 0, question: $("question").value, phase: "ready" };
+  $("reading").hidden = true;
+  $("reading").classList.remove("arrive");
+  window.scrollTo({ top: 0 });
+  chosen = -1;
+  if (reduced.matches) { makeReady(); draw(performance.now()); } else run("gathering");
+  $("pouch").hidden = false;
+  $("pouch").focus({ preventScroll: true });
+}
+
+/* ---- The reading on the page ---- */
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function runePicture(entry) {
+  const make = (tag, attrs, ...inside) => {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    n.append(...inside);
+    return n;
+  };
+  const rune = RUNES[entry.rune], [mx, my] = runeMiddle(rune), id = "dome-" + entry.piece;
+  const strokes = attrs => make("g", { fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round", ...attrs },
+    ...rune.lines.map(line => make("polyline", { points: line.map(p => p.join(",")).join(" ") })));
+  return make("svg", { viewBox: "-14 -14 28 28", "aria-hidden": "true" },
+    make("radialGradient", { id, cx: 0.45, cy: 0.43, r: 0.56 },
+      make("stop", { offset: 0, "stop-color": "#2146b8" }),
+      make("stop", { offset: 0.55, "stop-color": COLOURS.glass }),
+      make("stop", { offset: 1, "stop-color": "#0a1758" })),
+    make("circle", { r: 13.7, fill: `url(#${id})` }),
+    make("path", { d: "M 11.9 2.2 A 12.1 12.1 0 0 1 2.2 11.9", fill: "none", stroke: "#b9d3ff", "stroke-width": 1.1, "stroke-opacity": 0.8, "stroke-linecap": "round" }),
+    make("ellipse", { rx: 3.3, ry: 1.1, transform: "rotate(-45) translate(0 -10.7)", fill: "#fff", "fill-opacity": 0.95 }),
+    make("g", { transform: `rotate(${entry.reversed ? 180 : 0}) translate(${-mx} ${-my})` },
+      strokes({ stroke: COLOURS.gold, "stroke-width": 1.9 * (rune.brush || 1) }),
+      strokes({ stroke: "#fff3c4", "stroke-width": 0.45 * (rune.brush || 1), transform: `translate(${-0.35 * (rune.brush || 1)} ${-0.28 * (rune.brush || 1)})` })));
+}
+
+function showReading() {
+  const box = $("reading");
+  box.replaceChildren();
+  const title = el("h2", "", "Your reading");
+  title.id = "reading-title"; title.tabIndex = -1;
+  box.append(title, el("p", "asked", reading.opening), el("p", "", reading.fall));
+  for (const s of reading.sections) {
+    const part = el("section", "ring");
+    part.append(el("h3", "", s.name), el("p", "gloss", s.gloss));
+    if (s.empty) part.append(el("p", "", s.empty));
+    else {
+      const list = el("ol");
+      for (const e of s.entries) {
+        const item = el("li", "entry"), head = el("button"), words = el("span");
+        item.id = "entry-" + e.piece;
+        head.type = "button";
+        words.append(el("span", "name", e.name));
+        if (e.reversed) words.append(" ", el("span", "tag", "reversed"));
+        words.append(" ", el("span", "literal", e.literal));
+        head.append(runePicture(e), words);
+        head.addEventListener("focus", () => choose(e.piece));
+        head.addEventListener("click", showCloth);
+        item.addEventListener("click", () => choose(e.piece));
+        item.append(head, el("p", "", e.text));
+        list.append(item);
+      }
+      part.append(list);
+    }
+    box.append(part);
+  }
+  if (reading.together) {
+    const all = el("section", "ring");
+    all.append(el("h3", "", "Taken together"), el("p", "", reading.together));
+    box.append(all);
+  }
+  const last = el("section", "counsel");
+  last.append(el("h3", "", "Counsel"), el("p", "", reading.counsel));
+  const actions = el("div", "actions");
+  const again = el("button", "plain", "Cast again"), copy = el("button", "plain", "Copy the reading");
+  again.type = copy.type = "button";
+  again.addEventListener("click", castAgain);
+  copy.addEventListener("click", copyReading);
+  actions.append(again, copy);
+  const note = el("p");
+  note.id = "copied"; note.setAttribute("role", "status");
+  box.append(last, actions, note);
+  box.hidden = false;
+}
+
+function choose(piece) {
+  if (mode !== "settled") return;
+  chosen = piece;
+  for (const n of document.querySelectorAll(".entry")) n.classList.toggle("chosen", n.id === "entry-" + piece);
+  draw(performance.now());
+}
+
+/* On a phone the cloth may have scrolled away, so bring the ringed piece back into sight. */
+function showCloth() {
+  const box = $("cloth").getBoundingClientRect();
+  if (box.bottom < box.height * 0.5) $("cloth").scrollIntoView({ block: "start", behavior: reduced.matches ? "auto" : "smooth" });
+}
+
+async function copyReading() {
+  const note = $("copied");
+  try {
+    await navigator.clipboard.writeText(readingAsText(reading));
+    note.textContent = "Copied.";
+  } catch (e) {
+    note.textContent = "Couldn't copy. Select the text instead.";
+  }
+}
+
+/* ---- Hands ---- */
+
+const pouch = $("pouch");
+pouch.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  try { pouch.setPointerCapture(e.pointerId); } catch (err) { /* still works without */ }
+  startShake();
+});
+pouch.addEventListener("pointerup", () => { wakeSound(); release(); });
+pouch.addEventListener("pointercancel", stopShake);
+pouch.addEventListener("blur", stopShake);
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopShake(); });
+pouch.addEventListener("contextmenu", e => e.preventDefault());
+pouch.addEventListener("keydown", e => {
+  if (e.key !== " " && e.key !== "Enter") return;
+  e.preventDefault();
+  if (!e.repeat) startShake();
+});
+pouch.addEventListener("keyup", e => {
+  if (e.key !== " " && e.key !== "Enter") return;
+  e.preventDefault();
+  release();
+});
+/* Screen readers send a bare click with no press before it. */
+pouch.addEventListener("click", () => {
+  if (mode === "ready") { wakeSound(); throwRunes(DEFAULT_POWER); }
+});
+
+canvas.addEventListener("click", e => {
+  if (mode !== "settled") return;
+  const box = canvas.getBoundingClientRect();
+  const art = ART / size;
+  const x = ((e.clientX - box.left - canvas.clientLeft) * art - MIDDLE) / R, y = ((e.clientY - box.top - canvas.clientTop) * art - MIDDLE) / R;
+  const hit = cast.pieces.findIndex(p => p.up && Math.hypot(p.x - x, p.y - y) <= PIECE_R * 1.05);
+  if (hit < 0) return;
+  choose(hit);
+  $("entry-" + hit).scrollIntoView({ block: "center", behavior: reduced.matches ? "auto" : "smooth" });
+});
+
+$("question").addEventListener("input", e => { if (state.phase === "ready") state.question = e.target.value; });
+
+function labelMute() { $("mute").textContent = muted ? "Sound off" : "Sound on"; }
+$("mute").addEventListener("click", () => {
+  muted = !muted;
+  if (muted) stopRattle();
+  labelMute();
+  wakeSound();
+  try { localStorage.setItem("runecast-muted", muted ? "1" : "0"); } catch (e) { /* no storage here */ }
+});
+
+function fit() {
+  const width = canvas.clientWidth;
+  if (!width || !picturesHere) return;
+  size = width;
+  canvas.width = canvas.height = Math.round(size * Math.min(3, window.devicePixelRatio || 1));
+  A = canvas.width / ART;
+  sprites = {}; clothLayer = buildCloth();
+  draw(performance.now());
+}
+
+let picturesHere = false;
+picturesReady.then(() => { picturesHere = true; fit(); })
+  .catch(() => { $("status").textContent = "The pictures didn't load. Reload the page to try again."; });
+
+function start(data) {
+  data = data || {};
+  const url = new URLSearchParams(location.search);
+  const asked = url.get("seed");
+  labelMute();
+  if (typeof data.question === "string") { $("question").value = data.question; state.question = data.question; }
+  makeReady();
+  fit();
+  if (data.phase === "cast" && Number.isFinite(data.seed)) {
+    state = { seed: data.seed, power: Number(data.power) || 0, question: state.question, phase: "cast" };
+  } else if (asked && Number.isFinite(Number(asked)) && data.phase !== "ready") {
+    const power = url.has("power") ? Math.min(1, Math.max(0, Number(url.get("power")) || 0)) : DEFAULT_POWER;
+    state = { seed: Number(asked), power, question: state.question, phase: "cast" };
+  }
+  if (state.phase === "cast") {
+    cast = simulateCast(state.seed, state.power);
+    settle(true);
+  }
+  new ResizeObserver(() => { if (canvas.clientWidth !== size) fit(); }).observe($("cloth"));
+  if (document.fonts) document.fonts.load('16px "IM Fell DW Pica"').then(fit).catch(() => {});
+}
+
+window.claude?.hot?.snapshot(() => state);
+if (window.claude?.hot?.ready) window.claude.hot.ready(start);
+else start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
