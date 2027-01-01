@@ -40,7 +40,8 @@ h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; color: va
   gap: 14px;
   padding: 14px 16px 48px;
 }
-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.toggles { display: flex; gap: 8px; }
 h1 { font-size: 2.1rem; line-height: 1.1; }
 
 button { font: inherit; color: var(--linen-text); cursor: pointer; }
@@ -52,7 +53,7 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
   border-radius: 4px;
 }
 @media (hover: hover) { .plain:hover { border-color: var(--linen); } } /* a phone would leave it stuck on after a tap */
-#mute { font-size: 0.9375rem; padding: 6px 12px; }
+#mute, #music { font-size: 0.9375rem; padding: 6px 12px; }
 :focus-visible { outline: 3px solid var(--linen); outline-offset: 3px; }
 
 .ask label { display: block; margin-bottom: 6px; text-wrap: balance; }
@@ -282,7 +283,10 @@ button { font: inherit; color: var(--linen-text); cursor: pointer; }
 <main class="page" inert>
   <header>
     <h1>Runecast</h1>
-    <button type="button" id="mute" class="plain">Sound on</button>
+    <div class="toggles">
+      <button type="button" id="music" class="plain">Music on</button>
+      <button type="button" id="mute" class="plain">Sound on</button>
+    </div>
   </header>
 
   <div class="ask">
@@ -1072,7 +1076,7 @@ function drawPouch(away, shakeX, shakeY, turn) {
 
 /* ---- Sound ---- */
 
-let audio = null, master = null, hiss = null, lastClink = -1;
+let audio = null, master = null, outlet = null, hiss = null, lastClink = -1;
 let samples = null; /* the recorded sounds; null until they arrive, false if they can't be had */
 let rattle = null;
 const SAMPLE_NAMES = ["clink1", "clink2", "clink3", "clink4", "tap1", "tap2", "rattle"];
@@ -1080,18 +1084,122 @@ let muted = false;
 try { muted = localStorage.getItem("runecast-muted") === "1"; } catch (e) { /* no storage here */ }
 
 function wakeSound() {
-  if (muted) return;
+  if (muted && !musicOn) return;
   try {
     if (!audio) {
+      /* An iPhone mutes a web page's sound when its ring switch is on silent, unless the page says it is playing
+         music. The player has asked for sound by tapping, and has buttons to turn it off. */
+      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* older phones */ }
       audio = new (window.AudioContext || window.webkitAudioContext)();
-      master = audio.createGain(); master.gain.value = 0.25; master.connect(audio.destination);
+      /* everything goes out through one soft limiter, so music and a burst of clinks together can't distort */
+      outlet = audio.createDynamicsCompressor();
+      outlet.threshold.value = -8; outlet.knee.value = 6; outlet.ratio.value = 12;
+      outlet.attack.value = 0.003; outlet.release.value = 0.15;
+      outlet.connect(audio.destination);
+      master = audio.createGain(); master.gain.value = 0.6; master.connect(outlet);
       hiss = audio.createBuffer(1, Math.ceil(audio.sampleRate * 0.06), audio.sampleRate);
       const d = hiss.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       loadSamples();
     }
     if (audio.state !== "running") audio.resume().catch(() => {});
+    if (musicOn && !playing && !musicTimer && !musicLost) musicTimer = setTimeout(playNext, 1200); /* after the first clink */
   } catch (e) { audio = null; }
+}
+
+/* ---- Music ---- */
+
+/* Chris's ten favourites, each slowed to the speed he chose with the pitch falling with it, like a record slowing
+   down. They take turns in a shuffled order, with a few seconds of quiet between them; all ten are heard before
+   any comes round again, and the style changes from each tune to the next where it can. */
+const TUNES = [
+  { name: "moonlit_bluegrass", style: "bluegrass", opens: true },
+  { name: "cosmic_twostep", style: "steel", opens: true },
+  { name: "norse_honkytonk", style: "honkytonk", opens: true },
+  { name: "lantern_twostep", style: "twostep", opens: true },
+  { name: "cosmic_steel_slow", style: "steel", opens: true },
+  { name: "moonlit_banjo", style: "banjo", opens: true },
+  { name: "western_gallop", style: "western", opens: true },
+  { name: "roadhouse", style: "western", opens: true },
+  { name: "nineties_waltz", style: "waltz", opens: true },
+  { name: "acoustic_bluegrass", style: "bluegrass", opens: true }
+];
+const MUSIC_LEVEL = 0.05; /* background. Chris, on his phone: at 0.55 "Perfect, but make it much quieter like background
+                             music"; at 0.2 "Still sounds pretty loud?"; at 0.08 "make it even quieter"; at 0.035
+                             "Can we try 0.05?" */
+const MUSIC_UNDER = 0.5;  /* and they dip by half under the shake and the throw, so the clinks stay on top */
+let musicOn = true;
+try { musicOn = localStorage.getItem("runecast-music") !== "0"; } catch (e) { /* no storage here */ }
+let musicGain = null, playing = null, played = [], bag = [], musicTimer = 0, musicTurn = 0, musicLost = false;
+
+function pickTune() {
+  const good = TUNES.filter(t => !t.missing);
+  if (!good.length) return null;
+  const last = played[played.length - 1];
+  bag = bag.filter(t => !t.missing);
+  if (!bag.length) {
+    /* every tune is heard once before any comes round again */
+    bag = good.slice();
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+    if (bag.length > 1 && bag[0] === last) bag.push(bag.shift());
+  }
+  let next = bag.findIndex(t => !last || t.style !== last.style); /* and the style changes where it can */
+  if (next < 0) next = 0;
+  return bag.splice(next, 1)[0];
+}
+
+function musicLevel() { return MUSIC_LEVEL * (mode === "shaking" || mode === "flying" ? MUSIC_UNDER : 1); }
+
+function easeMusic(seconds) {
+  if (!musicGain || !playing || !playing.source) return;
+  const now = audio.currentTime;
+  musicGain.gain.cancelScheduledValues(now);
+  musicGain.gain.setValueAtTime(musicGain.gain.value, now);
+  musicGain.gain.linearRampToValueAtTime(musicLevel(), now + seconds);
+}
+
+async function playNext() {
+  clearTimeout(musicTimer); musicTimer = 0;
+  if (!musicOn || !audio || playing || musicLost || document.hidden) return;
+  const turn = ++musicTurn, choice = pickTune();
+  if (!choice) { musicLost = true; return; } /* none of the tunes can be had: the game goes on without music */
+  playing = { source: null }; /* holds the turn while the tune is fetched */
+  try {
+    const answer = await fetch(`assets/music/${choice.name}.mp3`);
+    if (!answer.ok) throw new Error(choice.name);
+    const sound = await audio.decodeAudioData(await answer.arrayBuffer());
+    if (turn !== musicTurn || !musicOn) return;
+    if (!musicGain) { musicGain = audio.createGain(); musicGain.connect(outlet); }
+    const source = audio.createBufferSource(), now = audio.currentTime;
+    source.buffer = sound; source.connect(musicGain);
+    musicGain.gain.cancelScheduledValues(now);
+    musicGain.gain.setValueAtTime(played.length ? musicLevel() : 0, now); /* the first tune of a visit fades in */
+    musicGain.gain.linearRampToValueAtTime(musicLevel(), now + 2);
+    source.onended = () => {
+      if (!playing || playing.source !== source) return;
+      playing = null;
+      musicTimer = setTimeout(playNext, 5000 + Math.random() * 4000);
+    };
+    source.start();
+    playing = { source }; played.push(choice);
+  } catch (e) {
+    /* this tune can't be had (a stale page, a dropped connection, a local file): leave it out and try another */
+    choice.missing = true;
+    if (turn === musicTurn) { playing = null; musicTimer = setTimeout(playNext, 600); }
+  }
+}
+
+function stopMusic() {
+  clearTimeout(musicTimer); musicTimer = 0; musicTurn++;
+  const was = playing;
+  playing = null;
+  if (!was || !was.source) return;
+  const now = audio.currentTime;
+  musicGain.gain.cancelScheduledValues(now);
+  musicGain.gain.setValueAtTime(musicGain.gain.value, now);
+  musicGain.gain.linearRampToValueAtTime(0, now + 0.4);
+  was.source.onended = null;
+  was.source.stop(now + 0.45);
 }
 
 /* Fetch the recordings as the page opens, so the first press only has to decode them. */
@@ -1235,6 +1343,7 @@ function tick(now) {
 
 function run(next) {
   mode = next; began = performance.now();
+  easeMusic(0.3);
   if (!looping) { looping = true; requestAnimationFrame(tick); }
 }
 
@@ -1247,7 +1356,7 @@ function startShake() {
 function stopShake() {
   waiting = false;
   stopRattle();
-  if (mode === "shaking") { mode = "ready"; draw(performance.now()); }
+  if (mode === "shaking") { mode = "ready"; easeMusic(0.8); draw(performance.now()); }
 }
 
 function release() {
@@ -1305,6 +1414,7 @@ function throwRunes(power) {
 
 function settle(restored) {
   mode = "settled"; chosen = -1;
+  easeMusic(1.2);
   reading = (state.way === "cast" ? composeReading : composeDrawReading)(cast, state.question);
   $("pouch").hidden = true;
   showWays(false);
@@ -1461,7 +1571,18 @@ pouch.addEventListener("pointerup", () => { waiting = false; wakeSound(); releas
 pouch.addEventListener("touchend", e => e.preventDefault());
 pouch.addEventListener("pointercancel", stopShake);
 pouch.addEventListener("blur", stopShake);
-document.addEventListener("visibilitychange", () => { if (document.hidden) stopShake(); });
+/* A phone may keep sound asleep after the page has been away; any touch wakes it. */
+document.addEventListener("pointerdown", () => { if (audio && audio.state !== "running") wakeSound(); }, true);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopShake();
+  if (!audio) return;
+  /* nothing plays on while the page is out of sight; the tune carries on from the same note when it is back */
+  if (document.hidden) audio.suspend().catch(() => {});
+  else if (!muted || musicOn) {
+    audio.resume().catch(() => {});
+    if (musicOn && !playing && !musicTimer) playNext();
+  }
+});
 pouch.addEventListener("contextmenu", e => e.preventDefault());
 pouch.addEventListener("keydown", e => {
   if (e.key !== " " && e.key !== "Enter") return;
@@ -1500,6 +1621,14 @@ for (const choice of document.getElementsByName("way")) choice.addEventListener(
   if (mode === "gathering") makeReady(); /* don't lay the new cloth under the last throw's pieces */
   setWay(choice.value);
   try { localStorage.setItem("runecast-way", choice.value); } catch (e) { /* no storage here */ }
+});
+
+function labelMusic() { $("music").textContent = musicOn ? "Music on" : "Music off"; }
+$("music").addEventListener("click", () => {
+  musicOn = !musicOn;
+  labelMusic();
+  if (musicOn) { wakeSound(); playNext(); } else stopMusic();
+  try { localStorage.setItem("runecast-music", musicOn ? "1" : "0"); } catch (e) { /* no storage here */ }
 });
 
 function labelMute() { $("mute").textContent = muted ? "Sound off" : "Sound on"; }
@@ -1564,6 +1693,7 @@ function start(data) {
   const url = new URLSearchParams(location.search);
   const asked = url.get("seed");
   labelMute();
+  labelMusic();
   if (typeof data.question === "string") { $("question").value = data.question; state.question = data.question; }
   let saved = null;
   try { saved = localStorage.getItem("runecast-way"); } catch (e) { /* no storage here */ }
