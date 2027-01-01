@@ -1165,7 +1165,7 @@ async function playNext() {
   if (!choice) { musicLost = true; return; } /* none of the tunes can be had: the game goes on without music */
   playing = { source: null }; /* holds the turn while the tune is fetched */
   try {
-    const answer = await fetch(`assets/music/${choice.name}.mp3`);
+    const answer = await fetch(`assets/music/${choice.name}.m4a`);
     if (!answer.ok) throw new Error(choice.name);
     const sound = await audio.decodeAudioData(await answer.arrayBuffer());
     if (turn !== musicTurn || !musicOn) return;
